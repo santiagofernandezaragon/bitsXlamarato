@@ -1,1 +1,87 @@
-# bitsXlamarato
+# bitsXlaMarató 2026: repte ELA
+
+**Monitoratge de l'ELA des de casa.** Una gravació de veu amb el mòbil estima l'afectació
+bulbar. Amb l'ALSFRS-R calculem l'estadi (King's / MiToS) i el risc de necessitar
+gastrostomia (PEG) o ventilació no invasiva (VNI) en els propers 6–12 mesos.
+
+| Mòdul | Dataset | Sortida |
+|---|---|---|
+| Clínic | PRO-ACT (més de 8.600 pacients, longitudinal) | Estadi King's/MiToS, ΔFS, risc de PEG/VNI/mort |
+| Veu | VOC-ALS (153 persones, 1.224 àudios) | Severitat de la parla (ALSFRS-R ítem 1, controls sans = 5) |
+| App | — | Demo Streamlit que ho integra |
+
+## Posada en marxa
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .          # fa importable el paquet `ela`
+pytest                    # comprova l'estadiatge
+streamlit run app/streamlit_app.py
+```
+
+## Dades (MAI al git)
+
+- **PRO-ACT**: cal registrar-se a https://ncri1.partners.org/proact i demanar la còpia a l'organització.
+  Deixeu els CSV a `data/raw/proact/`.
+- **VOC-ALS**: cal registrar-se a https://www.synapse.org/Synapse:syn53009474/wiki/624730 i baixar
+  `VOC-ALS.xlsx` i els àudios a `data/raw/voc_als/`.
+
+Les veus permeten identificar les persones i les dues bases tenen llicència d'ús restringida.
+El `.gitignore` ja exclou `data/`, `*.csv`, `*.xlsx` i `*.wav`. **No ho forceu amb `git add -f`.**
+
+## Estructura
+
+```
+src/ela/
+  config.py       rutes
+  alsfrs.py       ítems canònics, subescales, total, ΔFS, pendent per pacient
+  staging.py      King's i MiToS des de l'ALSFRS-R + temps fins a fita
+  proact.py       càrrega i harmonització de PRO-ACT  (⚠ verificar noms de columnes)
+  voc_als.py      metadades i índex d'àudios de VOC-ALS (⚠ verificar noms)
+  voice.py        característiques acústiques: jitter, shimmer, HNR, F0, ritme /pa-ta-ka/, eGeMAPS
+  evaluation.py   CV agrupada per pacient, dataset landmark amb horitzó, IC bootstrap
+scripts/extract_voice_features.py
+app/streamlit_app.py
+notebooks/        EDA i experiments (nom: NN_autor_tema.ipynb)
+tests/
+```
+
+## Definicions d'estadiatge (vegeu `src/ela/staging.py`)
+
+- **MiToS** (Chiò 2015, Taula 1). Dominis perduts:
+  - moviment: ítem 8 ≤1 o ítem 6 ≤1
+  - deglució: ítem 3 ≤1
+  - comunicació: ítem 1 ≤1 **i** ítem 4 ≤1
+  - respiració: ítem 10 ≤1 o ítem 12 ≤2
+
+  L'estadi és el nombre de dominis perduts; 5 = mort.
+- **King's** (Roche 2012), estimat des de l'ALSFRS-R segons Balendra 2014:
+  - regions: bulbar (algun dels ítems 1–3 <4), extremitat superior (ítem 4 o 5 <4),
+    extremitat inferior (ítem 8 <4)
+  - 4A: gastrostomia (s'ha respost l'ítem 5b)
+  - 4B: ítem 10 = 0 o ítem 12 <4
+
+## Regles de modelatge
+
+1. Particions **per pacient** (`evaluation.group_folds`). VOC-ALS té unes 8 gravacions per persona.
+2. Les característiques només poden fer servir dades **fins a la visita de referència** (`landmark_dataset`).
+3. Comenceu amb un model base (regressió logística o Cox) abans d'XGBoost.
+4. Reporteu AUC o C-index **amb IC**, calibratge i SHAP.
+
+## Pla de la hackathon
+
+| Fase | Hores | Objectiu |
+|---|---|---|
+| 0 | 0–2 | Enunciat, mentor clínic, rols, dades descarregades |
+| 1 | 2–8 | Neteja, estadiatge automàtic, EDA (trajectòries per inici bulbar/espinal) |
+| 2 | 8–20 | Risc de PEG/VNI a 6/12 mesos, supervivència, model de veu |
+| 3 | 16–28 | App integrada: estadi + risc + veu + SHAP |
+| 4 | últimes 4–6 | Pitch: problema → demo → resultats → límits → pròxims passos |
+
+**Rols**: (1) PRO-ACT i models clínics · (2) VOC-ALS i veu · (3) App i visualització · (4) Clínica, validació i pitch.
+
+## Referències (carpeta del Drive del repte)
+ALSFRS-R (Shefner 2024) · King's (Roche 2012) · MiToS (Chiò 2015) · PRO-ACT (Zach 2015) ·
+Chiò 2009 (factors pronòstics) · Caravaca Puchades 2025 i McFarlane 2025 (PRECISION-ALS) ·
+Lizio 2026 (PEG a 6 mesos) · EAN 2024 (guia clínica) · VOC-ALS (Dubbioso 2024, *Sci Data*).
