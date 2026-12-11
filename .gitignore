@@ -1,0 +1,41 @@
+# --- Dades: MAI al git (PRO-ACT i VOC-ALS tenen llicència restringida; les veus són identificables) ---
+data/raw/*/*
+data/processed/*
+!data/**/.gitkeep
+*.wav
+*.mp3
+*.m4a
+*.xlsx
+*.csv
+!tests/fixtures/*.csv
+
+# Material de curs i articles descarregats (pesen molt i tenen copyright)
+APA*.pdf
+APA*.zip
+drive-download-*.zip
+refs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Models entrenats / sortides grans (els informes sintètics es regeneren)
+reports/synthetic/
+*.parquet
+models/
+*.joblib
+*.pkl
+
+# Altres
+.DS_Store
+.env
+.streamlit/secrets.toml
+
+# Arxius comprimits (poden contenir dades)
+*.zip
+*.tar.gz
+*.7z
