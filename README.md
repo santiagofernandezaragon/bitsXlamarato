@@ -16,9 +16,33 @@ gastrostomia (PEG) o ventilació no invasiva (VNI) en els propers 6–12 mesos.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .          # fa importable el paquet `ela`
-pytest                    # comprova l'estadiatge
+pytest                    # estadiatge + pipelines de cap a cap
 streamlit run app/streamlit_app.py
 ```
+
+## Pipelines clínics (PRO-ACT)
+
+```bash
+python scripts/run_pipelines.py --synthetic   # sense dades reals: genera PRO-ACT sintètic i ho executa tot
+python scripts/run_pipelines.py               # amb les dades reals a data/raw/proact/
+python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
+```
+
+- **Risc**: tindrà la fita (PEG, VNI o mort) en els propers 6 o 12 mesos des de la primera visita?
+  Es compara una regressió logística (model base) amb XGBoost en CV per pacient. Treu AUC amb IC
+  bootstrap, Brier, corba de calibratge, SHAP i coeficients.
+  Sortides: `reports/<font>/<fita>_<H>m/` i `models/<font>/`.
+- **Supervivència**: Kaplan-Meier per lloc d'inici (amb log-rank) i Cox amb C-index en CV i hazard ratios.
+  Sortides: `reports/<font>/survival_<fita>/`.
+- **Fites** (`features.py`):
+  - PEG: primera visita amb l'ítem 5b
+  - VNI: primera visita amb l'ítem 12 <4
+  - mort: segons DeathData
+
+  PEG i VNI es detecten a la visita on apareixen, així que el moment real queda entre aquesta visita i l'anterior.
+  En PEG i VNI, la mort es tracta com a censura, una simplificació del risc competitiu.
+
+⚠ Els resultats sobre dades `--synthetic` serveixen per provar el codi. **No tenen cap valor clínic.**
 
 ## Dades (MAI al git)
 
@@ -41,6 +65,11 @@ src/ela/
   voc_als.py      metadades i índex d'àudios de VOC-ALS (⚠ verificar noms)
   voice.py        característiques acústiques: jitter, shimmer, HNR, F0, ritme /pa-ta-ka/, eGeMAPS
   evaluation.py   CV agrupada per pacient, dataset landmark amb horitzó, IC bootstrap
+  features.py     visites -> característiques basals + temps de les fites (PEG, VNI, mort)
+  risk.py         risc binari a H mesos: logística vs XGBoost, calibratge, SHAP
+  survival.py     Kaplan-Meier + Cox (C-index en CV, hazard ratios)
+  synthetic.py    generador de dades sintètiques amb format PRO-ACT (per provar el codi)
+scripts/run_pipelines.py
 scripts/extract_voice_features.py
 app/streamlit_app.py
 notebooks/        EDA i experiments (nom: NN_autor_tema.ipynb)

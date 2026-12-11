@@ -20,6 +20,10 @@ librosa
 soundfile
 opensmile
 
+# Persistència
+pyarrow
+joblib
+
 # App i notebooks
 streamlit
 jupyter

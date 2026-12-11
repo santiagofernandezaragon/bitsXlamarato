@@ -1,6 +1,6 @@
 # --- Dades: MAI al git (PRO-ACT i VOC-ALS tenen llicència restringida; les veus són identificables) ---
-data/raw/**
-data/processed/**
+data/raw/*/*
+data/processed/*
 !data/**/.gitkeep
 *.wav
 *.mp3
@@ -23,7 +23,9 @@ __pycache__/
 .ipynb_checkpoints/
 *.egg-info/
 
-# Models entrenats / sortides grans
+# Models entrenats / sortides grans (els informes sintètics es regeneren)
+reports/synthetic/
+*.parquet
 models/
 *.joblib
 *.pkl
