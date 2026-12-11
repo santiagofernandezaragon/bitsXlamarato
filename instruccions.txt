@@ -59,6 +59,63 @@ Preguntes que respon el model a cada visita t:
     realista (trajectòries lineals/no lineals amb pendent aleatori)
     per desenvolupar el pipeline mentre arriben les dades.
 
+2.1.1 Com accedir a PRO-ACT (verificar els detalls a la web oficial)
+  1. Registrar-se a https://ncri1.partners.org/ProACT (NCRI, Massachusetts
+     General Hospital) amb dades institucionals (correu UPC).
+  2. Acceptar l'acord d'ús de dades: no reidentificar pacients, no
+     redistribuir les dades i citar PRO-ACT a les publicacions.
+  3. Esperar l'aprovació (gratuït; de dies a 1-2 setmanes).
+     -> DEMANAR-HO COM ABANS MILLOR.
+  4. Descarregar els CSV per taules, enllaçats per l'ID de pacient:
+     demografia, ALSFRS/ALSFRS-R per ítems, FVC/SVC, constants vitals
+     (pes, alçada), analítiques, mort, riluzol, antecedents familiars,
+     esdeveniments adversos. Més de 10.000 pacients de més de 20 assajos.
+  5. NO pujar els fitxers al repositori (data/ al .gitignore).
+
+  Limitació: PRO-ACT no té variables explícites de gastrostomia ni
+  d'inici de VNI. Aproximacions amb l'ALSFRS-R:
+    - Gastrostomia: el pacient respon l'ítem 5b (tallar el menjar amb
+      gastrostomia) en lloc del 5a -> ja la porta.
+    - VNI: ítem 12 (insuficiència respiratòria) <= 3 -> ús de BiPAP.
+      Complementar amb ítems 10 (dispnea), 11 (ortopnea) i FVC < 50 %.
+  Altres problemes: alguns assajos fan servir l'ALSFRS antiga (sense R),
+  cal harmonitzar-la o filtrar-la. Biaix de selecció: pacients més joves
+  i amb menys afectació bulbar que la població real.
+
+2.1.2 Altres fonts públiques
+  Per ENTRENAR (dades individuals de pacient):
+    - Answer ALS (answerals.org, portal de dades amb registre): uns 1.000
+      pacients amb ALSFRS-R longitudinal, dades clíniques i òmiques.
+      Cohort més "real" que la d'assajos.
+    - Repte DREAM ALS Stratification 2015, a Synapse (synapse.org, compte
+      i acceptació de condicions): PRO-ACT preprocessat i dades de
+      registres nacionals (probablement Itàlia i Irlanda). Inclou el
+      benchmark de Küffner et al. (2015).
+    - Plataformes de dades d'assajos (Vivli, ClinicalStudyDataRequest,
+      YODA): sol·licitud formal, setmanes d'espera. Per continuar el
+      projecte després de l'hackató.
+    - CReATe Consortium (estudi PGB): dades fenotípiques longitudinals,
+      amb sol·licitud.
+
+  Per CONTRASTAR (validació externa / comparació amb la literatura):
+    - Dades locals de l'hospital del repte, si es proporcionen. És la
+      millor validació externa (la població on s'aplicaria l'eina).
+    - Model ENCALS (Westeneng et al., 2018): coeficients publicats ->
+      calcular-lo sobre les nostres dades i comparar.
+    - Model de Lizio et al. (2026): línia base de l'enunciat.
+    - Estudi ProGas (Lancet Neurol, 2015), sobre el moment de la
+      gastrostomia: xifres agregades (pèrdua de pes > 10 % abans de la
+      gastrostomia associada a pitjor supervivència, risc segons l'FVC)
+      per comprovar que les prediccions tenen sentit clínic.
+    - Registres europeus (ENCALS, registres nacionals): no oberts, però
+      s'hi pot demanar col·laboració.
+
+  Pla recomanat: entrenar amb PRO-ACT -> validar amb Answer ALS o les
+  dades del repte -> comparar amb ENCALS i Lizio.
+
+  Nota: aquesta informació s'ha escrit de memòria, sense poder consultar
+  les webs. Cal verificar enllaços, condicions i continguts.
+
 2.2 Variables
   Estàtiques (basal):
     - Edat a l'inici, sexe, inici bulbar vs espinal, temps des de
