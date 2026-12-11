@@ -44,6 +44,31 @@ python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
 
 ⚠ Els resultats sobre dades `--synthetic` serveixen per provar el codi. **No tenen cap valor clínic.**
 
+## Prioritats 1 i 2: predicció dinàmica i riscos competitius
+
+```bash
+python scripts/run_dynamic.py --synthetic     # o sense --synthetic amb PRO-ACT real
+```
+
+- **Predicció dinàmica** (`dynamic.py`). Cada visita és un landmark. Les característiques són l'estat
+  a la visita més la història fins aleshores (pendent des de la 1a visita, canvi recent, nº de visites).
+  El target és "la fita arriba en H mesos?".
+  - Si el pacient **mor dins la finestra sense la fita, compta com a 0 conegut**. Així la probabilitat
+    és la incidència acumulada i no se sobreestima.
+  - Els pesos fan que cada pacient compti igual.
+  - Informe: AUC per nº de visita (milloren les prediccions amb més visites?), calibratge i
+    trajectòria de risc de pacients d'exemple.
+- **Riscos competitius** (`competing.py`):
+  - Incidència acumulada d'Aalen-Johansen del **primer** desenllaç (PEG, VNI o mort), en total i
+    per inici bulbar o espinal.
+  - Model multiclasse dinàmic: a cada visita, P(PEG primer / VNI primer / mort primer / cap) en H mesos.
+  - Mètrica clau del repte: entre els que tenen PEG o VNI, AUC per a "la VNI arriba abans que la PEG".
+- **Mort i visites**: PEG i VNI només es veuen a les visites. Si la mort arriba més de
+  `GRACE_MONTHS` (3) mesos després de l'última visita, no sabem què va passar entremig, i
+  el cas es tracta com a censurat i no com a "mort primer".
+- **Variables opcionals**: `fvc_pct`, `weight_change_pct` i `bmi` entren automàticament al model quan
+  el carregador les aporti (prioritat 3).
+
 ## Dades (MAI al git)
 
 - **PRO-ACT**: cal registrar-se a https://ncri1.partners.org/proact i demanar la còpia a l'organització.
@@ -69,7 +94,10 @@ src/ela/
   risk.py         risc binari a H mesos: logística vs XGBoost, calibratge, SHAP
   survival.py     Kaplan-Meier + Cox (C-index en CV, hazard ratios)
   synthetic.py    generador de dades sintètiques amb format PRO-ACT (per provar el codi)
+  dynamic.py      prioritat 1: predicció actualitzada a cada visita (landmarking)
+  competing.py    prioritat 2: PEG vs VNI vs mort (Aalen-Johansen + model multiclasse dinàmic)
 scripts/run_pipelines.py
+scripts/run_dynamic.py
 scripts/extract_voice_features.py
 app/streamlit_app.py
 notebooks/        EDA i experiments (nom: NN_autor_tema.ipynb)

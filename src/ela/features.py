@@ -30,6 +30,11 @@ BASE_FEATURES = [
 
 EVENTS = ("peg", "niv", "death")
 
+# PEG i VNI només s'observen a les visites; la mort, pel registre. Si algú mor molt després de
+# l'última visita, no sabem si entremig va tenir PEG/VNI. Només considerem la mort com a
+# desenllaç "conegut" per a PEG/VNI si passa com a molt GRACE_MONTHS després de l'última visita.
+GRACE_MONTHS = 3.0
+
 # Ítems que defineixen cada fita (no es poden fer servir com a predictors d'aquesta fita)
 EVENT_ITEMS = {"peg": "q3_swallowing", "niv": "q12_resp_insufficiency"}
 
@@ -40,11 +45,31 @@ EVENT_FEATURES = {
     "niv": [*_COMMON, "alsfrs_wo_niv", "bulbar_subscore", "fine_motor_subscore",
             "gross_motor_subscore", "q10_dyspnea", "q11_orthopnea", "resp_wo_niv", "delta_fs_wo_niv"],
     "death": BASE_FEATURES,
+    # "Què arriba primer?" (PEG / VNI / mort): sense l'ítem 3 NI l'ítem 12
+    "first": [*_COMMON, "alsfrs_wo_both", "q1_speech", "q2_salivation", "fine_motor_subscore",
+              "gross_motor_subscore", "q10_dyspnea", "q11_orthopnea", "delta_fs_wo_both"],
+}
+
+# Variables opcionals: s'usen automàticament si el loader les aporta (prioritat 3: pes i FVC)
+OPTIONAL_FEATURES = ["fvc_pct", "weight_change_pct", "bmi"]
+
+# Puntuacions de les quals calculem història (pendent des de la 1a visita i canvi recent)
+HISTORY_SCORES = {
+    "peg": ["alsfrs_wo_peg", "bulbar_wo_peg"],
+    "niv": ["alsfrs_wo_niv", "resp_wo_niv"],
+    "death": ["alsfrs_r_total", "bulbar_subscore", "respiratory_subscore"],
+    "first": ["alsfrs_wo_both", "bulbar_wo_peg", "resp_wo_niv"],
 }
 
 
-def features_for(event: str) -> list[str]:
-    return list(EVENT_FEATURES[event])
+def features_for(event: str, dynamic: bool = False) -> list[str]:
+    """Característiques per a una fita. Amb dynamic=True hi afegeix la història fins a la visita."""
+    feats = list(EVENT_FEATURES[event]) + OPTIONAL_FEATURES
+    if dynamic:
+        feats += ["visit_idx", "months_since_first_visit"]
+        for c in HISTORY_SCORES[event]:
+            feats += [f"{c}_slope", f"{c}_recent"]
+    return feats
 
 
 def peg_condition(v: pd.DataFrame) -> pd.Series:
@@ -78,6 +103,31 @@ def prepare_visits(visits: pd.DataFrame) -> pd.DataFrame:
     v["resp_wo_niv"] = v["q10_dyspnea"] + v["q11_orthopnea"]
     v["alsfrs_wo_niv"] = v["alsfrs_r_total"] - v["q12_resp_insufficiency"]
     v["delta_fs_wo_niv"] = ((44 - v["alsfrs_wo_niv"]) / m).where(m > 0)
+    v["alsfrs_wo_both"] = v["alsfrs_r_total"] - v["q3_swallowing"] - v["q12_resp_insufficiency"]
+    v["delta_fs_wo_both"] = ((40 - v["alsfrs_wo_both"]) / m).where(m > 0)
+    return add_history(v)
+
+
+def add_history(v: pd.DataFrame, id_col: str = "subject_id") -> pd.DataFrame:
+    """Variables d'història a cada visita, fent servir NOMÉS visites anteriors o la mateixa.
+
+        visit_idx                 : nº de visita (0 = primera)
+        months_since_first_visit
+        <score>_slope             : (valor ara - valor 1a visita) / mesos entre elles
+        <score>_recent            : (valor ara - valor visita anterior) / mesos entre elles
+    """
+    t = "months_from_onset"
+    v = v.sort_values([id_col, t]).copy()
+    g = v.groupby(id_col, sort=False)
+    v["visit_idx"] = g.cumcount()
+    v["months_since_first_visit"] = v[t] - g[t].transform("first")
+    dt_prev = v[t] - g[t].shift()
+    scores = sorted({c for cs in HISTORY_SCORES.values() for c in cs if c in v.columns})
+    for c in scores:
+        first = g[c].transform("first")
+        dt = v["months_since_first_visit"]
+        v[f"{c}_slope"] = ((v[c] - first) / dt).where(dt > 0)
+        v[f"{c}_recent"] = ((v[c] - g[c].shift()) / dt_prev).where(dt_prev > 0)
     return v
 
 
