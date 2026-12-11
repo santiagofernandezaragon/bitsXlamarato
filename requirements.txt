@@ -1,0 +1,32 @@
+# Base
+numpy
+pandas
+openpyxl
+scikit-learn
+matplotlib
+seaborn
+
+# Supervivència / temps fins a fita
+lifelines
+scikit-survival
+
+# Models i interpretabilitat
+xgboost
+shap
+
+# Veu (VOC-ALS)
+praat-parselmouth
+librosa
+soundfile
+opensmile
+
+# Persistència
+pyarrow
+joblib
+
+# App i notebooks
+streamlit
+jupyter
+
+# Tests
+pytest
