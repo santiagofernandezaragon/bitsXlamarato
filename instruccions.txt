@@ -1,327 +1,360 @@
 =====================================================================
- bitsXlaMarató — ELA: QUAN COL·LOCAR LA GASTROSTOMIA?
+ bitsXlaMarató 2026 · REPTE 1 (IDIBELL)
+ Menjar i respirar amb seguretat: quan és el moment de la
+ gastrostomia en l'ELA?
  Proposta d'aproximació d'aprenentatge automàtic
 =====================================================================
 
 0. RESUM EN UNA FRASE
 ---------------------
 Construir un model de supervivència multiestat i dinàmic (que s'actualitza
-a cada visita) que, a partir de l'ALSFRS-R, el pes/IMC i la funció
-respiratòria, estimi per a cada pacient la probabilitat i el temps fins a:
-  (A) problema nutricional important  -> indicació de gastrostomia (PEG/RIG)
+a cada visita) que, a partir de les subescales de l'ALSFRS-R, el pes i la
+capacitat vital, estimi per a cada pacient la probabilitat i el temps fins
+a:
+  (A) problema nutricional important  -> gastrostomia
   (B) criteris de ventilació no invasiva (VNI)
-i, sobretot, la probabilitat que (B) passi ABANS que (A). Si és alta,
-cal avançar la gastrostomia. Tot es presenta en un tauler entenedor.
+tenint en compte la mort com a risc competitiu, i sobretot la
+probabilitat que (B) passi ABANS que (A). Si és alta, cal avançar la
+gastrostomia (la guia EAN 2024 diu que, amb insuficiència respiratòria
+establerta, primer la VNI). Tot es presenta en un tauler entenedor.
+
+"La respiració es deteriorarà abans?" és, literalment, una pregunta de
+riscos competitius: el model ho ha de tractar així.
 
 
 1. DEFINICIÓ DEL PROBLEMA
 -------------------------
 Unitat d'anàlisi: pacient i visita (dades longitudinals, visites
-irregulars cada ~3 mesos).
+irregulars).
 
-Esdeveniments objectiu (cal acordar-los amb els clínics; proposta):
+1.1 DECISIÓ PRÈVIA: necessitat o procediment?
+  La data d'una gastrostomia o de l'inici de VNI no és un fet biològic:
+  és una decisió (necessitat + pràctica del centre + preferències del
+  pacient + època i país). Hi ha pacients que no en volen i no tindran
+  mai "esdeveniment" encara que el necessitin. Els ítems de l'ALSFRS-R
+  que fem servir com a etiqueta (3, 5b, 12) mesuren TRACTAMENTS REBUTS.
+  Cal triar i dir-ho explícitament a la presentació:
+    a) Predir el PROCEDIMENT (etiquetes de l'ALSFRS-R): fàcil d'obtenir,
+       però el model aprèn la pràctica d'ahir i en pot perpetuar els
+       retards.
+    b) Predir la NECESSITAT amb marcadors fisiològics (pèrdua de pes,
+       caiguda de la deglució, caiguda de la capacitat vital).
+  Recomanació: fer (a) com a esdeveniment principal i (b) com a anàlisi
+  complementària, i comparar-les.
 
-  Esdeveniment NUTRICIONAL (E_nut), el primer que passi de:
-    - Pèrdua de pes >= 10 % respecte al pes previ a la malaltia, o
-      >= 5 % en 3-6 mesos.
-    - IMC < 18,5 kg/m².
-    - Ítem 3 de l'ALSFRS-R (deglució) <= 2, o subscore bulbar en caiguda
-      ràpida.
-    - Col·locació efectiva de gastrostomia (si consta).
+1.2 Esdeveniments (definicions de les presentacions del repte)
+  GASTROSTOMIA (E_nut, procediment):
+    - Ítem 3 de l'ALSFRS-R (deglució) <= 1: alimentació per sonda
+      (1 = suplementària, 0 = exclusiva). Marcador principal.
+    - Pas de l'ítem 5a al 5b (tallar el menjar amb gastrostomia):
+      confirmació creuada.
+  VNI (E_resp, procediment):
+    - Ítem 12 (insuficiència respiratòria) <= 3: 3 = BiPAP intermitent,
+      2 = continu de nit, 1 = continu dia i nit, 0 = ventilació invasiva.
+    - L'ítem 11 (ortopnea) és un dels criteris clínics per iniciar-la.
+  NECESSITAT (variant fisiològica, opcional):
+    - Nutrició: pèrdua de pes >= 10 % (o >= 5 % en 3-6 mesos), IMC < 18,5,
+      ítem 3 en descens.
+    - Respiració: FVC < 50 % del predit, ortopnea (ítem 11 baix).
+  Riscos competitius / censura:
+    - Mort i traqueostomia: riscos competitius (NO censura).
+    - Fi de l'assaig, abandonament: censura per la dreta.
 
-  Esdeveniment RESPIRATORI (E_resp), el primer que passi de:
-    - FVC (capacitat vital forçada) < 50 % del predit (o < 80 % amb
-      símptomes), SNIP < 40 cmH2O, ortopnea (ítem 10 ALSFRS-R <= 3 /
-      ítem R2), hipercàpnia (pCO2 > 45 mmHg) o desaturació nocturna.
-    - Inici efectiu de VNI.
-
-  Esdeveniments que competeixen / censura:
-    - Mort, traqueostomia (ventilació invasiva), pèrdua de seguiment.
-
-Preguntes que respon el model a cada visita t:
-  Q1. P(E_nut abans de t + h) per a horitzons h = 3, 6, 12 mesos.
+1.3 Preguntes que respon el model a cada visita t:
+  Q1. P(E_nut abans de t + h) per a h = 3, 6, 12 mesos.
   Q2. P(E_resp abans de t + h).
-  Q3. P(E_resp passi abans que E_nut)  -> "finestra de seguretat"
-      per fer la gastrostomia mentre FVC > 50 %.
-  Q4. Temps mediano estimat fins a cada esdeveniment, amb interval.
+  Q3. P(E_resp abans que E_nut) -> "finestra de gastrostomia".
+  Q4. Temps estimat fins a cada esdeveniment, amb interval.
 
 
 2. DADES
 --------
-2.1 Fonts recomanades
-  - Dades de l'hospital/repte (si es proporcionen).
-  - PRO-ACT (Pooled Resource Open-Access ALS Clinical Trials,
-    https://ncri1.partners.org/ProACT): > 10.000 pacients, ALSFRS-R,
-    FVC, pes, laboratori, supervivència. Ideal per preentrenar.
-  - Registres públics: Answer ALS, ENCALS/registres europeus (amb
-    sol·licitud).
-  - Si no hi ha dades reals al principi: generar una cohort SINTÈTICA
-    realista (trajectòries lineals/no lineals amb pendent aleatori)
-    per desenvolupar el pipeline mentre arriben les dades.
+2.1 Conjunts proposats pel repte
+  PRO-ACT (punt de partida natural)
+    - Accés: registre gratuït a https://ncri1.partners.org/ProACT i
+      acceptació de l'acord d'ús de dades (no reidentificar, no
+      redistribuir, citar PRO-ACT). Si l'accés no ha arribat, parlar amb
+      l'equip de l'IDIBELL a l'hackató.
+    - Contingut (web de PRO-ACT, des. 2026): 13.717 pacients
+      anonimitzats de 44 assajos de fase II/III (braços actiu i placebo),
+      > 18 M de dades longitudinals. ALSFRS i ALSFRS-R per ítems, pes,
+      capacitat vital, analítiques, tractaments, supervivència.
+      Caiguda mitjana d'~1 punt d'ALSFRS-R al mes.
+    - QUÈ NO HI HA: dates de gastrostomia ni de VNI (s'han de deduir de
+      l'ALSFRS-R, secció 1.2); dates de calendari (el temps és en dies
+      relatius a l'inici de l'assaig); centre ni país.
+    - Els assajos antics fan servir l'ALSFRS original: un sol ítem
+      respiratori i sense ítem 12 -> no es pot etiquetar la VNI.
+      Cal filtrar-los per a E_resp o tractar-ho com a dada mancant.
+    - Probablement no hi ha SNIP, gasometria ni oximetria nocturna:
+      comprovar-ho abans de dissenyar variables que en depenguin.
+  VOC-ALS (accés via Synapse)
+    - Enregistraments de veu de persones amb ELA: la parla com a senyal
+      de la deglució. Opcional; útil per a una línia exploratòria
+      (característiques acústiques -> predicció de la caiguda bulbar).
+  Altres fonts obertes: permeses si se n'indica l'origen.
 
-2.1.1 Com accedir a PRO-ACT (verificar els detalls a la web oficial)
-  1. Registrar-se a https://ncri1.partners.org/ProACT (NCRI, Massachusetts
-     General Hospital) amb dades institucionals (correu UPC).
-  2. Acceptar l'acord d'ús de dades: no reidentificar pacients, no
-     redistribuir les dades i citar PRO-ACT a les publicacions.
-  3. Esperar l'aprovació (gratuït; de dies a 1-2 setmanes).
-     -> DEMANAR-HO COM ABANS MILLOR.
-  4. Descarregar els CSV per taules, enllaçats per l'ID de pacient:
-     demografia, ALSFRS/ALSFRS-R per ítems, FVC/SVC, constants vitals
-     (pes, alçada), analítiques, mort, riluzol, antecedents familiars,
-     esdeveniments adversos. Més de 10.000 pacients de més de 20 assajos.
-  5. NO pujar els fitxers al repositori (data/ al .gitignore).
+2.2 Altres fonts públiques (no verificades; comprovar condicions)
+  Per entrenar o ampliar:
+    - Answer ALS (answerals.org, portal amb registre): ~1.000 pacients,
+      ALSFRS-R longitudinal, clínica i òmiques. Cohort més "real".
+    - Repte DREAM (Synapse): PRO-ACT preprocessat (1.822 pacients a la
+      competició del 2015) i benchmark de Küffner et al. (2015).
+    - Vivli, ClinicalStudyDataRequest, YODA: dades d'assajos concrets
+      amb sol·licitud formal (setmanes). Per continuar després.
+    - CReATe Consortium (estudi PGB): amb sol·licitud.
+  Per contrastar:
+    - Model ENCALS (Westeneng 2018): 8 predictors al diagnòstic (inici
+      bulbar, edat, categoria diagnòstica, retard diagnòstic, FVC,
+      velocitat de progressió, FTD, C9orf72); índex C 0,78 en validació
+      externa. Calcular-lo sobre les nostres dades si les variables hi són.
+    - Lizio et al. (2026): gastrostomia a 6 mesos, 3 centres italians
+      (263 + 116 pacients), índex C fins a 0,91 amb edat, subescala
+      bulbar i capacitat vital. LÍNIA BASE A REPRODUIR.
+    - ProGas (2015): 330 gastrostomies, 24 centres del Regne Unit,
+      mortalitat a 30 dies del 4 %. Context de risc del procediment.
+    - Registres poblacionals europeus (Irlanda, Piemont, ENCALS): no
+      oberts, però són el patró or de validesa externa (col·laboració).
 
-  Limitació: PRO-ACT no té variables explícites de gastrostomia ni
-  d'inici de VNI. Aproximacions amb l'ALSFRS-R:
-    - Gastrostomia: el pacient respon l'ítem 5b (tallar el menjar amb
-      gastrostomia) en lloc del 5a -> ja la porta.
-    - VNI: ítem 12 (insuficiència respiratòria) <= 3 -> ús de BiPAP.
-      Complementar amb ítems 10 (dispnea), 11 (ortopnea) i FVC < 50 %.
-  Altres problemes: alguns assajos fan servir l'ALSFRS antiga (sense R),
-  cal harmonitzar-la o filtrar-la. Biaix de selecció: pacients més joves
-  i amb menys afectació bulbar que la població real.
-
-2.1.2 Altres fonts públiques
-  Per ENTRENAR (dades individuals de pacient):
-    - Answer ALS (answerals.org, portal de dades amb registre): uns 1.000
-      pacients amb ALSFRS-R longitudinal, dades clíniques i òmiques.
-      Cohort més "real" que la d'assajos.
-    - Repte DREAM ALS Stratification 2015, a Synapse (synapse.org, compte
-      i acceptació de condicions): PRO-ACT preprocessat i dades de
-      registres nacionals (probablement Itàlia i Irlanda). Inclou el
-      benchmark de Küffner et al. (2015).
-    - Plataformes de dades d'assajos (Vivli, ClinicalStudyDataRequest,
-      YODA): sol·licitud formal, setmanes d'espera. Per continuar el
-      projecte després de l'hackató.
-    - CReATe Consortium (estudi PGB): dades fenotípiques longitudinals,
-      amb sol·licitud.
-
-  Per CONTRASTAR (validació externa / comparació amb la literatura):
-    - Dades locals de l'hospital del repte, si es proporcionen. És la
-      millor validació externa (la població on s'aplicaria l'eina).
-    - Model ENCALS (Westeneng et al., 2018): coeficients publicats ->
-      calcular-lo sobre les nostres dades i comparar.
-    - Model de Lizio et al. (2026): línia base de l'enunciat.
-    - Estudi ProGas (Lancet Neurol, 2015), sobre el moment de la
-      gastrostomia: xifres agregades (pèrdua de pes > 10 % abans de la
-      gastrostomia associada a pitjor supervivència, risc segons l'FVC)
-      per comprovar que les prediccions tenen sentit clínic.
-    - Registres europeus (ENCALS, registres nacionals): no oberts, però
-      s'hi pot demanar col·laboració.
-
-  Pla recomanat: entrenar amb PRO-ACT -> validar amb Answer ALS o les
-  dades del repte -> comparar amb ENCALS i Lizio.
-
-  Nota: aquesta informació s'ha escrit de memòria, sense poder consultar
-  les webs. Cal verificar enllaços, condicions i continguts.
-
-2.2 Variables
-  Estàtiques (basal):
-    - Edat a l'inici, sexe, inici bulbar vs espinal, temps des de
-      l'inici dels símptomes fins al diagnòstic (diagnostic delay),
-      criteris El Escorial, C9orf72/genètica, demència (FTD),
-      riluzol/edaravone, pes premòrbid, alçada.
+2.3 Variables
+  Basals:
+    - Edat, sexe, inici bulbar / espinal / respiratori, temps des de
+      l'inici de símptomes fins al diagnòstic i fins a l'entrada,
+      riluzol, pes i alçada, FTD i genètica si n'hi ha.
   Longitudinals (a cada visita):
-    - ALSFRS-R total i els 12 ítems; subscores: bulbar (1-3),
-      motor fi (4-6), motor gruixut (7-9), respiratori (10-12).
+    - Les 4 SUBESCALES de l'ALSFRS-R per separat: bulbar (1-3),
+      motor fi (4-6), motor gros (7-9), respiratori (10-12).
+      El total amaga on és el problema (dos pacients amb 36 punts poden
+      tenir perfils oposats) i els pendents de les subescales pronostiquen
+      millor que el del total (Rooney 2017).
+      Per a la gastrostomia, mirar la bulbar; per a la VNI, la respiratòria.
     - Pes, IMC, % pèrdua de pes.
-    - FVC % predit (assegut i, si n'hi ha, en decúbit), SNIP, MIP,
-      PCF (pic de tos), gasometria / pCO2, oximetria nocturna.
-    - Analítica: albúmina, creatinina, CK, colesterol (si n'hi ha).
-    - Escales de deglució (EAT-10, FOIS, MASA) si es recullen.
+    - FVC / SVC % predit.
+    - Analítica (albúmina, creatinina, CK...) si hi és.
+  Derivades:
+    - Pendent clàssic: delta-FS = (48 - ALSFRS-R) / mesos des de l'inici
+      de símptomes (depèn de la data d'inici que recorda el pacient).
+    - Pendents locals (finestra mòbil) de cada subescala, FVC i pes,
+      calculats NOMÉS amb visites anteriors al moment de predicció.
+    - Temps des de l'última visita; indicadors de dada mancant (la manca
+      d'FVC pot ser informativa).
+  L'ALSFRS-R és ordinal: un punt no val igual a cada ítem ni nivell.
+  Considerar els ítems individuals com a variables ordinals.
 
-2.3 Variables derivades (enginyeria de característiques)
-  - Delta-FS = (48 - ALSFRS-R) / mesos des de l'inici  (progressió).
-  - Pendents locals (regressió en finestra mòbil) d'ALSFRS-R,
-    subscore bulbar, FVC i pes.
-  - Acceleració (canvi del pendent), variabilitat.
-  - Temps des de l'inici dels símptomes i des de la primera visita.
-  - Última observació + temps des de l'última observació
-    (per tractar visites irregulars).
-  - Indicadors de dada mancant (la manca d'FVC pot ser informativa:
-    pacient massa feble per fer l'espirometria).
+2.4 FUITES D'INFORMACIÓ (paranys que inflen les mètriques)
+  1. Temps zero: no barrejar inici de símptomes, diagnòstic i entrada a
+     l'assaig. Predir des del moment en què el clínic té les dades.
+  2. Partició: SEMPRE per pacient, mai per visita.
+  3. Informació del futur: pendents i mitjanes només amb dades
+     anteriors al moment de predicció.
+  4. La resposta entre els predictors: EXCLOURE els ítems que defineixen
+     l'esdeveniment (ítems 3 i 5a/5b per a E_nut, ítem 12 per a E_resp)
+     i també el total de l'ALSFRS-R i les subescales que els contenen,
+     o recalcular-los sense aquests ítems.
+  Si l'índex C surt de 0,98, no és un èxit: és una fuita. Cal buscar-la.
 
 
-3. PREPROCESSAMENT
-------------------
-  1. Netejar unitats i outliers (FVC > 150 %, pesos impossibles...).
-  2. Alinear el temps: t = 0 a l'inici de símptomes (i també provar
-     t = 0 al diagnòstic).
-  3. Construir la taula "landmark": per a cada pacient i cada visita,
-     una fila amb tota la història disponible fins aquell moment i
-     l'estat dels esdeveniments a partir d'aleshores.
-  4. Imputació: LOCF + interpolació per a dades longitudinals;
-     imputació múltiple (MICE) per a basals. MAI fer servir dades
-     futures (evitar data leakage).
-  5. Partició PER PACIENT (no per visita): train / validació / test,
-     i idealment validació externa (p. ex. entrenar a PRO-ACT i
-     validar a la cohort local, o per centre/temps).
+3. BIAIXOS DE LES DADES I COM TRACTAR-LOS
+-----------------------------------------
+3.1 Selecció (validesa externa)
+  - Criteris típics d'inclusió als assajos: 18-75 anys, < 36 mesos de
+    malaltia, capacitat vital >= 70 %, ítems 3 i 12 >= 3. De mitjana
+    exclouen el 60 % dels pacients (14-95 %, van Eijk 2019).
+    -> Gairebé ningú entra a PRO-ACT amb sonda ni amb VNI.
+  - Supervivència mediana: 3,9 anys en pacients d'assaig vs 2,6 al
+    registre poblacional de la mateixa regió (Chiò 2011, Piemont).
+  - Els pacients d'assaig són més joves, més sovint homes, amb més inici
+    espinal i més retard diagnòstic.
+  -> El model aprendrà una ELA més lenta i menys bulbar que la real i
+     tendirà a predir la gastrostomia MASSA TARD. Dir-ho com a limitació
+     i, si es pot, recalibrar o validar en una cohort clínica.
+
+3.2 Truncament per l'esquerra (entrada retardada)
+  - Només veiem qui sobreviu prou i prou bé per entrar a l'assaig;
+    els progressors ràpids hi són infrarepresentats.
+  - Remei: si el temps es mesura des de l'inici de símptomes, declarar
+    l'ENTRADA RETARDADA als models de supervivència (el pacient entra en
+    risc quan entra a l'estudi). lifelines ho permet (entry_col).
+    Alternativa: temps zero = cada visita (landmarking), deixant clar
+    que el model s'aplica a pacients com els que entren en assajos.
+
+3.3 Censura
+  - Per la dreta: els assajos duren mesos; molts pacients acaben sense
+    esdeveniment observat. Censurat NO vol dir "sense esdeveniment":
+    mai etiquetar-los com a 0 en un classificador binari ni eliminar-los.
+  - Informativa: sovint abandona qui empitjora -> esbiaixa cap a
+    l'optimisme. Anàlisi de sensibilitat.
+  - Per intervals: només sabem que l'esdeveniment ha passat entre dues
+    visites. Usar models per intervals (p. ex. temps discret per visita,
+    o R `icenReg`), o com a mínim punt mig de l'interval i dir-ho.
+  - Retard de registre (en dades del món real): censurar un any abans
+    del tancament com a anàlisi de sensibilitat.
+
+3.4 Riscos competitius
+  - Si la mort arriba abans, la gastrostomia ja no s'observarà mai.
+    Tractar la mort com a censura (1 - Kaplan-Meier) SOBREESTIMA el risc.
+  - Usar incidència acumulada (Aalen-Johansen), riscos causa-específics,
+    Fine-Gray o, millor per a aquest repte, un model multiestat.
+
+3.5 Deriva temporal
+  - Cada dada reflecteix l'atenció estàndard de la seva època (assaig de
+    VNI 2006, ProGas 2015, guia EAN 2024). El model aprèn la malaltia
+    barrejada amb la medicina de cada època.
+  - Remei ideal: validació temporal (entrenar amb el més antic, provar
+    amb el més recent). A PRO-ACT no hi ha dates de calendari, així que
+    NO es pot fer: dir-ho com a limitació.
 
 
 4. MODELS (de més simple a més complex)
 ---------------------------------------
-Recomanació: començar per la Fase 1 i 2 (ràpides i interpretables) i
-afegir la Fase 3 si queda temps. Les solucions parcials són vàlides.
+Les solucions parcials són vàlides: començar per la Fase 1 i 2.
 
-FASE 1 — Línia base i reproducció de la literatura
-  - Reproduir el model de Lizio et al. (2026) (predicció de necessitat
-    de gastrostomia) i/o el model ENCALS de supervivència
-    (Westeneng et al., 2018, Lancet Neurol) com a referència.
-  - Regressió logística per a "E_nut en els propers 6 mesos".
-  - Kaplan-Meier i Cox de riscos proporcionals per a E_nut i E_resp
-    per separat, amb covariables basals.
+FASE 1 · Línia base
+  - Reproduir Lizio et al. (2026): gastrostomia a 6 mesos amb edat,
+    subescala bulbar (sense l'ítem 3 si és l'etiqueta) i capacitat vital.
+  - Incidència acumulada d'Aalen-Johansen per a E_nut i E_resp, amb la
+    mort com a risc competitiu, estratificada per inici bulbar/espinal.
+  - Cox causa-específic amb covariables basals.
+  - Model naïf: extrapolació lineal de les subescales.
 
-FASE 2 — Model principal recomanat: LANDMARKING DINÀMIC + RISCOS
-COMPETITIUS
-  - Per a cada moment landmark s (cada visita), ajustar un model de
-    supervivència amb les covariables disponibles fins a s.
-  - Opcions:
-      * Cox causa-específica / Fine-Gray (riscos competitius), amb la
-        mort com a esdeveniment competitiu.
-      * Random Survival Forest (scikit-survival) o Gradient Boosting
-        de supervivència (XGBoost amb objectiu "survival:cox" o AFT).
-      * DeepHit (pycox) per a riscos competitius amb xarxa neuronal.
-  - Model MULTIESTAT (illness-death):
-        Diagnòstic -> E_nut -> E_resp -> mort
-        Diagnòstic -> E_resp -> E_nut -> mort
-    Permet calcular P(E_resp abans que E_nut) directament
-    (paquets: R `mstate`, `msm`; Python `lifelines` + simulació).
-  - Avantatge: s'actualitza trivialment a cada visita i és fàcil
-    d'explicar.
+FASE 2 · Model principal: LANDMARKING DINÀMIC + RISCOS COMPETITIUS
+  - A cada visita (landmark s), ajustar un model de supervivència amb
+    les dades disponibles fins a s; horitzó de predicció fins a s + h.
+  - Opcions: Cox causa-específic / Fine-Gray; Random Survival Forest
+    (scikit-survival); DeepHit (pycox) per a riscos competitius.
+  - Model multiestat:
+        Inici -> Gastrostomia -> VNI -> Mort
+        Inici -> VNI -> Gastrostomia -> Mort
+        Inici -> Mort
+    Dona directament P(VNI abans que gastrostomia).
+    (R: `mstate`, `msm`; Python: `lifelines` + simulació.)
+  - Simple, robust i fàcil d'explicar.
 
-FASE 3 — Modelització de trajectòries (alternativa/complement)
-  a) Models mixtos (lineal / no lineal, splines) per predir la
-     trajectòria futura de l'FVC, del pes i del subscore bulbar per
-     a cada pacient, amb efectes aleatoris (intercept i pendent).
-     L'actualització bayesiana dels efectes aleatoris a cada visita
-     dona predicció personalitzada.
-     -> El temps fins a creuar el llindar (FVC < 50 %, pèrdua de pes
-        > 10 %) s'obté de la trajectòria predita amb el seu interval.
-  b) Models conjunts (JOINT MODELS) longitudinal + supervivència
-     (R `JMbayes2`): l'estàndard estadístic per a "predicció dinàmica"
-     — vinculen la trajectòria de l'FVC/ALSFRS-R al risc d'esdeveniment.
-  c) Deep learning seqüencial: RNN/GRU-D (gestiona temps irregulars i
-     dades mancants), Transformers per a sèries clíniques, o
-     Dynamic-DeepHit (riscos competitius + longitudinal).
-     Només si hi ha prou pacients (> ~1000); preentrenar a PRO-ACT.
-  d) Clustering de fenotips de progressió (k-means sobre pendents,
-     latent class mixed models `lcmm`): "ràpid bulbar",
-     "ràpid respiratori", "lent"... Útil per a la visualització.
-
-Recomanació concreta per a l'hackató:
-  1) Random Survival Forest / Cox amb landmarking per E_nut i E_resp.
-  2) Model mixt per a FVC i pes -> corbes de trajectòria amb bandes.
-  3) Combinar-ho: P(E_resp abans que E_nut) via Aalen-Johansen /
-     simulació des del model multiestat.
+FASE 3 · Trajectòries i models conjunts (si hi ha temps)
+  - Models mixtos per a les subescales bulbar i respiratòria, FVC i pes
+    (efectes aleatoris d'intercept i pendent; actualització a cada
+    visita). El temps fins a creuar el llindar surt de la trajectòria.
+  - Joint models longitudinal + supervivència (R `JMbayes2`): més
+    elegants i costosos.
+  - Deep learning seqüencial (GRU-D, Dynamic-DeepHit) només si es
+    tracten bé censura i riscos competitius.
+  - Clustering de fenotips de progressió (`lcmm`): "ràpid bulbar",
+    "ràpid respiratori", "lent".
+  - Línia exploratòria amb VOC-ALS (veu -> deglució).
 
 
-5. AVALUACIÓ
-------------
-  Discriminació:
-    - C-index de Harrell i d'Uno; C-index dependent del temps.
-    - AUC temporal (time-dependent ROC) a 3, 6, 12 mesos.
-  Calibratge:
-    - Corbes de calibratge a 6 i 12 mesos; Integrated Brier Score.
-  Trajectòries:
-    - MAE / RMSE de l'FVC, pes i ALSFRS-R predits a 3/6/12 mesos.
-  Utilitat clínica:
-    - Error mitjà (en mesos) del temps predit fins a l'esdeveniment.
-    - Anàlisi de corbes de decisió (Decision Curve Analysis).
-    - "Avisos amb antelació": % de pacients on el model avisa >= 3
-      mesos abans que FVC < 50 %.
-    - Exactitud en classificar "respiració abans que nutrició".
-  Comparació obligatòria amb la línia base (Fase 1) i amb un model
-  "naïf" (extrapolació lineal del delta-FS).
-  Validació: k-fold agrupada per pacient (GroupKFold) + test extern.
+5. AVALUACIÓ (seguir la guia TRIPOD+AI per reportar-ho)
+------------------------------------------------------
+  Discriminació: índex C (Harrell, Uno) i AUC dependent del temps a
+    3, 6 i 12 mesos.
+  CALIBRATGE: "un 30 % vol dir un 30 %?". Corbes de calibratge a cada
+    horitzó + Brier score integrat. Per parlar amb un pacient és més
+    important que la discriminació.
+  Utilitat: benefici net i corbes de decisió (Decision Curve Analysis).
+    "Avís amb antelació": % de pacients amb avís >= 3 mesos abans.
+  Esquema de validació:
+    1. Interna: validació creuada agrupada per pacient (GroupKFold).
+    2. Interna-externa: deixar fora subgrups sencers (p. ex. inici
+       bulbar vs espinal, o per assaig si l'identificador hi és).
+    3. Externa: una altra població (p. ex. Answer ALS o una cohort
+       europea). PRO-ACT està dominat per pacients dels EUA.
+  Comparar sempre amb la línia base (Lizio, ENCALS, model naïf).
 
 
 6. INTERPRETABILITAT
 --------------------
-  - Coeficients/Hazard ratios (Cox) i SHAP (survSHAP per a RSF).
-  - Per a cada pacient: "les 3 variables que més pesen en la teva
-    predicció" (p. ex. caiguda de l'FVC del -3 %/mes, subscore bulbar
-    baix, pèrdua de pes del 7 %).
-  - Mostrar sempre la incertesa (intervals), mai un sol número.
+  - Hazard ratios (Cox) i SHAP / survSHAP per als models d'arbres.
+  - Per a cada pacient: les variables que més pesen en la seva
+    predicció (p. ex. "caiguda bulbar ràpida, FVC baixant 3 %/mes").
+  - Mostrar sempre la incertesa, mai un sol número.
 
 
 7. PRESENTACIÓ (TAULER / APP)
 -----------------------------
-Eina recomanada: Streamlit o Dash (Python) — ràpid de prototipar.
-Vistes:
+Eina recomanada: Streamlit o Dash.
   a) Vista NEURÒLEG:
-     - Gràfiques temporals de l'ALSFRS-R (total i subscores), pes/IMC i
-       FVC, amb els llindars clínics marcats (FVC 50 %, pèrdua 10 %) i
-       la trajectòria predita amb banda d'incertesa.
-     - Corbes d'incidència acumulada per a E_nut i E_resp.
-     - Semàfor: "Finestra de gastrostomia: OBERTA / TANCANT-SE /
-       RISC ELEVAT" segons P(E_resp abans que E_nut) i FVC actual.
-     - Historial de com ha canviat la predicció visita a visita.
-     - Simulador "què passa si" (p. ex. si el pes cau un 5 % més).
+     - Evolució de les 4 subescales, pes i FVC, amb llindars clínics i
+       trajectòria predita amb banda d'incertesa.
+     - Corbes d'incidència acumulada de gastrostomia, VNI i mort.
+     - Semàfor "finestra de gastrostomia": OBERTA / TANCANT-SE / RISC
+       ELEVAT, segons P(VNI abans que gastrostomia) i FVC actual.
+     - Com ha canviat la predicció visita a visita.
   b) Vista PACIENT / FAMÍLIA:
-     - Llenguatge planer, sense percentatges excessius; línia del temps
-       amb "propers 6 mesos: és probable que calgui parlar de la sonda".
-     - Pictogrames (100 persones com tu...) en lloc de corbes.
-  c) Entrada de dades: formulari d'una nova visita -> recalcula
-     automàticament.
+     - Llenguatge planer i pictogrames ("de 100 persones com tu...").
+     - Suport a una decisió compartida: recordar que hi ha persones que
+       no volen gastrostomia, i que és una opció legítima.
+  c) Formulari de nova visita -> recàlcul automàtic.
 
 
-8. PLA DE TREBALL SUGGERIT (hackató ~48 h)
-------------------------------------------
-  h 0-4   : Entendre dades, definir esdeveniments amb el clínic.
-  h 4-12  : Preprocessament, taula landmark, cohort sintètica si cal.
-  h 12-20 : Línia base (KM, Cox, logística) + reproducció Lizio.
-  h 20-32 : RSF / riscos competitius / model mixt FVC i pes.
-  h 32-40 : Avaluació (C-index, Brier, calibratge) i SHAP.
-  h 40-46 : Tauler Streamlit amb pacients d'exemple.
-  h 46-48 : Presentació i demo.
+8. SIS PREGUNTES ABANS D'ENTREGAR (de la xerrada del repte)
+----------------------------------------------------------
+  1. Quin és el meu temps zero?
+  2. Qui falta a les meves dades (i cap on m'esbiaixa)?
+  3. Com tracto la censura i els riscos competitius?
+  4. Predic una necessitat o una decisió?
+  5. He partit per pacient i sense mirar el futur?
+  6. El model calibra, i servirà fora de PRO-ACT?
+  Respondre-les amb honestedat a la presentació final, encara que sigui
+  "no ho hem pogut resoldre", val més que un índex C espectacular.
 
 
-9. ESTRUCTURA DEL REPOSITORI PROPOSADA
---------------------------------------
-  data/            (raw/, processed/ — NO pujar dades reals al git)
+9. PLA DE TREBALL (hackató 11-13 de desembre)
+---------------------------------------------
+  Bloc 1 : Accés a dades, decidir temps zero i definició d'esdeveniments
+           (necessitat vs procediment). Validar-ho amb l'IDIBELL.
+  Bloc 2 : Preprocessament, etiquetes de l'ALSFRS-R, taula landmark,
+           filtrar ALSFRS original, exclusió d'ítems que fan fuita.
+  Bloc 3 : Línia base (Aalen-Johansen, Cox, Lizio).
+  Bloc 4 : Landmarking + riscos competitius / multiestat; models mixtos.
+  Bloc 5 : Avaluació (discriminació, calibratge, utilitat) i SHAP.
+  Bloc 6 : Tauler, presentació amb les sis preguntes respostes.
+
+
+10. ESTRUCTURA DEL REPOSITORI PROPOSADA
+---------------------------------------
+  data/            (raw/, processed/ — al .gitignore, NO pujar dades)
   notebooks/       01_eda, 02_baseline, 03_models, 04_eval
   src/
-    preprocessing.py   (neteja, derivades, taula landmark)
-    events.py          (definició d'E_nut i E_resp)
-    models/            (cox.py, rsf.py, mixed.py, multistate.py)
-    evaluation.py
+    preprocessing.py   (neteja, subescales, derivades, taula landmark)
+    events.py          (etiquetes: ítem 3 <= 1, 5a->5b, ítem 12 <= 3)
+    models/            (baseline.py, landmark.py, multistate.py, mixed.py)
+    evaluation.py      (índex C, AUC(t), calibratge, Brier, DCA)
   app/app.py       (Streamlit)
   requirements.txt
 
 
-10. LLIBRERIES
+11. LLIBRERIES
 --------------
   Python: pandas, numpy, scikit-learn, scikit-survival, lifelines,
-          pycox (DeepHit), xgboost, statsmodels (models mixtos),
-          shap / survshap, plotly, streamlit.
-  R (opcional): survival, mstate, JMbayes2, lcmm, riskRegression.
+          pycox, statsmodels, shap, plotly, streamlit.
+  R (opcional): survival, mstate, msm, JMbayes2, lcmm, icenReg,
+          riskRegression, dcurves.
 
 
-11. LIMITACIONS I ÈTICA
+12. ÈTICA I LIMITACIONS
 -----------------------
-  - Dades sanitàries: anonimització, RGPD, no pujar-les al repositori.
-  - Biaix: PRO-ACT prové d'assajos clínics (pacients seleccionats);
-    cal validar a la població real.
-  - Censura informativa (pacients que abandonen per empitjorament).
-  - L'eina DONA SUPORT a la decisió, no la substitueix: la decisió és
-    compartida entre neuròleg, pacient i família.
+  - Dades sanitàries: anonimitzades, sota acord d'ús, mai al repositori.
+  - L'eina DONA SUPORT a una decisió compartida (neuròleg, pacient,
+    família); no la substitueix. Cap guia dona un llindar numèric únic.
+  - Un model que aprèn la pràctica d'ahir pot perpetuar els retards
+    d'ahir.
   - Comunicar la incertesa de manera honesta i sensible.
 
 
-12. REFERÈNCIES ÚTILS
----------------------
-  - Lizio A. et al. (2026). Model predictiu de necessitat de
-    gastrostomia en ELA (punt de partida indicat a l'enunciat).
-  - Westeneng H-J. et al. (2018). Prognosis for patients with ALS:
-    development and validation of a personalised prediction model
-    (ENCALS). Lancet Neurology.
-  - Küffner R. et al. (2015). Crowdsourced analysis of clinical trial
-    data to predict ALS disease progression (DREAM / PRO-ACT).
-    Nature Biotechnology.
-  - Guies clíniques: EFNS/EAN sobre maneig de l'ELA; NICE NG42 (MND);
-    recomanacions de gastrostomia amb FVC > 50 %.
-  - Rizopoulos D. — Joint Models for Longitudinal and Time-to-Event
-    Data (predicció dinàmica).
-  - van Houwelingen H. — Dynamic prediction by landmarking.
+13. REFERÈNCIES (de les presentacions del repte)
+------------------------------------------------
+  Lizio 2026 · BMJ Neurol Open · 10.1136/bmjno-2025-001336
+  Westeneng 2018 (ENCALS) · Lancet Neurol · 10.1016/S1474-4422(18)30089-9
+  Küffner 2015 (DREAM) · Nat Biotechnol · 10.1038/nbt.3051
+  Van Damme 2024 (guia EAN) · Eur J Neurol · 10.1111/ene.16264
+  ProGas 2015 · Lancet Neurol · 10.1016/S1474-4422(15)00104-0
+  Bourke 2006 (VNI) · Lancet Neurol · 10.1016/S1474-4422(05)70326-4
+  Atassi 2014 (PRO-ACT) · Neurology · 10.1212/WNL.0000000000000951
+  Chiò 2011 · Neurology · 10.1212/WNL.0b013e318232ab9b
+  van Eijk 2019 · Neurology · 10.1212/WNL.0000000000006855
+  Rooney 2017 · JNNP · 10.1136/jnnp-2016-314661
+  Collins 2024 (TRIPOD+AI) · BMJ · 10.1136/bmj-2023-078378
+  Feldman 2022 · Lancet · 10.1016/S0140-6736(22)01272-7
+  Metodologia (de memòria, no a les presentacions):
+  van Houwelingen (landmarking); Rizopoulos (joint models).
 =====================================================================
