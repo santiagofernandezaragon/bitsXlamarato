@@ -50,3 +50,34 @@ def test_survival_pipeline(visits):
     res = survival.run(visits, "death", n_splits=3)
     assert 0.5 < res.c_index_cv <= 1
     assert np.isfinite(res.summary["HR"]).all()
+
+
+# ---------------------------------------------------------------- definicions oficials R1 i fuites
+from ela.features import EVENT_FEATURES, features_for, niv_condition, peg_condition  # noqa: E402
+
+# Característiques que contenen (directament o derivades) l'ítem que defineix la fita
+_LEAKY = {
+    "peg": {"q3_swallowing", "bulbar_subscore", "alsfrs_r_total", "delta_fs",
+            "kings_stage_num", "mitos_stage", "gastrostomy"},
+    "niv": {"q12_resp_insufficiency", "respiratory_subscore", "alsfrs_r_total", "delta_fs",
+            "kings_stage_num", "mitos_stage"},
+}
+
+
+@pytest.mark.parametrize("event", ["peg", "niv"])
+def test_no_defining_items_in_features(event):
+    assert not set(features_for(event)) & _LEAKY[event]
+
+
+def test_official_event_definitions():
+    import pandas as pd
+    v = pd.DataFrame({"q3_swallowing": [4, 2, 1, 3], "gastrostomy": [False, False, False, True],
+                      "q12_resp_insufficiency": [4, 3, 2, 4]})
+    assert peg_condition(v).tolist() == [False, False, True, True]
+    assert niv_condition(v).tolist() == [False, True, True, False]
+
+
+def test_all_event_features_exist(visits):
+    for event, feats in EVENT_FEATURES.items():
+        missing = [f for f in feats if f not in visits.columns]
+        assert not missing, (event, missing)

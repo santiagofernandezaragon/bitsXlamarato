@@ -44,7 +44,6 @@ def main() -> None:
     visits.to_parquet(PROCESSED / f"{source}_visits.parquet", index=False)
 
     reports, models = REPORTS / source, MODELS / source
-    X_all = landmark_table(visits)
 
     print("\n=== Risc (fita dins de H mesos des de la primera visita) ===")
     for event in args.events:
@@ -54,7 +53,7 @@ def main() -> None:
             except ValueError as e:
                 print(f"  {event} {h:g}m: {e}")
                 continue
-            out = risk.save_report(res, X_all, reports, models)
+            out = risk.save_report(res, landmark_table(visits, res.features), reports, models)
             ms = "  ".join(f"{k}: AUC {m['auc']:.3f} [{m['auc_lo']:.3f}-{m['auc_hi']:.3f}] Brier {m['brier']:.3f}"
                            for k, m in res.metrics.items())
             print(f"  {event:5s} {h:>4g}m  n={res.n:5d}  prev={res.prevalence:.2f}  {ms}")

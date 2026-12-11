@@ -15,14 +15,16 @@ import pandas as pd
 from sklearn.model_selection import KFold
 
 from .config import RANDOM_STATE
-from .features import survival_frame
+from .features import features_for, survival_frame
 
-# Per al Cox evitem variables quasi redundants (total = suma de subescales; estadis derivats)
-COX_FEATURES = [
-    "age", "sex_male", "bulbar_onset", "months_from_onset", "diagnostic_delay_months",
-    "bulbar_subscore", "fine_motor_subscore", "gross_motor_subscore", "respiratory_subscore",
-    "delta_fs",
-]
+# Per al Cox evitem variables redundants: totals (= suma de parts), estadis derivats
+# i sumes parcials quan ja hi ha els ítems individuals.
+_COX_DROP = {"alsfrs_r_total", "alsfrs_wo_peg", "alsfrs_wo_niv", "kings_stage_num", "mitos_stage",
+             "bulbar_wo_peg", "resp_wo_niv"}
+
+
+def cox_features(event: str) -> list[str]:
+    return [f for f in features_for(event) if f not in _COX_DROP]
 
 
 @dataclass
@@ -43,12 +45,13 @@ def _impute(train: pd.DataFrame, other: pd.DataFrame, cols: list[str]):
     return train.fillna({c: med[c] for c in cols}), other.fillna({c: med[c] for c in cols})
 
 
-def run(visits: pd.DataFrame, event: str = "death", features: list[str] = COX_FEATURES,
+def run(visits: pd.DataFrame, event: str = "death", features: list[str] | None = None,
         penalizer: float = 0.01, n_splits: int = 5) -> SurvivalResult:
     from lifelines import CoxPHFitter
     from lifelines.utils import concordance_index
 
-    df = survival_frame(visits, event)
+    features = features if features is not None else cox_features(event)
+    df = survival_frame(visits, event, features=features)
     feats = [c for c in features if c in df.columns and df[c].notna().any() and df[c].nunique() > 1]
     df = df[["subject_id", "duration", "event", *feats]]
     res = SurvivalResult(event, len(df), int(df["event"].sum()), data=df, features=feats)

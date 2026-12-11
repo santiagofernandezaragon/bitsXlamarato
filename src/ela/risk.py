@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 from .config import RANDOM_STATE
 from .evaluation import bootstrap_ci, group_folds, landmark_dataset
-from .features import BASE_FEATURES, event_times
+from .features import event_times, features_for
 
 
 def make_models() -> dict:
@@ -52,14 +52,16 @@ class RiskResult:
 
 
 def build_dataset(visits: pd.DataFrame, event: str, horizon: float,
-                  features: list[str] = BASE_FEATURES) -> pd.DataFrame:
+                  features: list[str] | None = None) -> pd.DataFrame:
+    features = features if features is not None else features_for(event)
     ev = event_times(visits)
     feats = [c for c in features if c in visits.columns]
     return landmark_dataset(visits, ev[event], horizon, feats)
 
 
 def run(visits: pd.DataFrame, event: str = "peg", horizon: float = 6,
-        features: list[str] = BASE_FEATURES, n_splits: int = 5) -> RiskResult:
+        features: list[str] | None = None, n_splits: int = 5) -> RiskResult:
+    features = features if features is not None else features_for(event)
     data = build_dataset(visits, event, horizon, features)
     feats = [c for c in features if c in data.columns]
     X, y, groups = data[feats], data["target"], data["subject_id"]

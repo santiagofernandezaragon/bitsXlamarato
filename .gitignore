@@ -34,3 +34,8 @@ models/
 .DS_Store
 .env
 .streamlit/secrets.toml
+
+# Arxius comprimits (poden contenir dades)
+*.zip
+*.tar.gz
+*.7z
