@@ -25,6 +25,7 @@ streamlit run app/streamlit_app.py
 ```bash
 python scripts/run_pipelines.py --synthetic   # sense dades reals: genera PRO-ACT sintètic i ho executa tot
 python scripts/run_pipelines.py               # amb les dades reals a data/raw/proact/
+python scripts/run_pipelines.py --processed DIR   # dades ja netejades (subjects.csv i visits_long.csv)
 python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
 ```
 
@@ -79,6 +80,29 @@ python scripts/run_dynamic.py --synthetic     # o sense --synthetic amb PRO-ACT 
   amb el seu pendent i canvi recent als dinàmics. Els dies de la mesura feta servir queden a
   `fvc_pct_days` i `weight_kg_days` per poder-ho auditar.
 
+## Dades netejades (`--processed`)
+
+`run_pipelines.py` i `run_dynamic.py` accepten `--processed DIR` amb les sortides de `src/cleaning`.
+El carregador (`processed.py`) retorna la mateixa taula que `proact.build_visits`.
+
+- **Ítem 5**: aquestes dades no porten el 5b, així que `q5a` és buit quan ja hi ha gastrostomia. Es
+  demanen els 12 ítems, però `q5a` pot faltar si el dia de la visita és >= `gast_time`; si no,
+  perdríem justament les visites on es veu la PEG.
+- **Fuita de l'ítem 5**: els models de PEG i de "què arriba primer" no fan servir l'ítem 5 ni res que
+  en depengui (`fine_motor_wo_q5`, `alsfrs_wo_peg` i `alsfrs_wo_both` el descompten).
+- **Mesures**: FVC, pes i la resta són l'última mesura **anterior** o del mateix dia (com a molt 92 dies
+  abans). `fvc_pct_days` i `weight_kg_days` en guarden el dia real.
+- **Gastrostomia després de l'última visita** (esdeveniment advers): compta com a PEG si passa com a
+  molt `GRACE_MONTHS` (3) mesos després, com la mort.
+- **Dades antigues**: si el carregador avisa que són de la "versió antiga", torneu-les a generar.
+  Aquella versió podia agafar mesures posteriors i deixava sense desenllaç els pacients que no surten
+  a DEATHDATA:
+
+  ```bash
+  python scripts/clean_proact.py --src DIR_AMB_F_PROACT_CSV --out DIR_NOU
+  ```
+- El carregador imprimeix recomptes agregats. Mireu-los abans d'interpretar els resultats.
+
 ## Historial d'experiments
 
 ```bash
@@ -113,6 +137,7 @@ src/ela/
   alsfrs.py       ítems canònics, subescales, total, ΔFS, pendent per pacient
   staging.py      King's i MiToS des de l'ALSFRS-R + temps fins a fita
   proact.py       càrrega i harmonització de PRO-ACT  (⚠ verificar noms de columnes)
+  processed.py    càrrega de PRO-ACT ja netejat per src/cleaning (--processed)
   voc_als.py      metadades i índex d'àudios de VOC-ALS (⚠ verificar noms)
   voice.py        característiques acústiques: jitter, shimmer, HNR, F0, ritme /pa-ta-ka/, eGeMAPS
   evaluation.py   CV agrupada per pacient, dataset landmark amb horitzó, IC bootstrap

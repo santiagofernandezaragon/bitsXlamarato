@@ -94,6 +94,16 @@ def validate(data: dict[str, pd.DataFrame]) -> dict:
     if not (EXPECTED_PREVALENT[0] <= prev <= EXPECTED_PREVALENT[1]):
         _fail(f"gast_prevalent = {prev}, esperàvem ~{EXPECTED_PREVALENT} prevalents")
 
+    # 6b) desenllaç calculat per a tothom (no només els pacients de DEATHDATA)
+    if subjects["gast_event"].isna().any() or not set(visits["subject_id"]) <= set(subjects["subject_id"]):
+        _fail("hi ha pacients sense desenllaç calculat (gast_event buit o absents de subjects)")
+
+    # 6c) cap mesura posterior a la visita
+    for c in ("fvc_pct_days", "weight_kg_days"):
+        n_future = int((visits[c] > visits["delta_days"]).sum())
+        if n_future:
+            _fail(f"visits_long.{c}: {n_future} mesures posteriors a la visita")
+
     # 7) anti-leakage: cap columna de gastrostomia a features/visites
     leak = [c for c in list(feats.columns) + list(visits.columns)
             if "gast" in c.lower() or "q5b" in c.lower()]

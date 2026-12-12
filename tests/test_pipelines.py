@@ -58,7 +58,7 @@ from ela.features import EVENT_FEATURES, features_for, niv_condition, peg_condit
 # Característiques que contenen (directament o derivades) l'ítem que defineix la fita
 _LEAKY = {
     "peg": {"q3_swallowing", "bulbar_subscore", "alsfrs_r_total", "delta_fs",
-            "kings_stage_num", "mitos_stage", "gastrostomy"},
+            "kings_stage_num", "mitos_stage", "gastrostomy", "q5_cutting", "fine_motor_subscore"},
     "niv": {"q12_resp_insufficiency", "respiratory_subscore", "alsfrs_r_total", "delta_fs",
             "kings_stage_num", "mitos_stage"},
 }
@@ -102,3 +102,19 @@ def test_static_dataset_death_as_competing_risk():
     # Si la fita és la mort, el registre la dona sempre: no s'aplica el marge de l'última visita
     dead = risk.build_dataset(v, "death", 6, features=["x"]).set_index("subject_id")["target"]
     assert dead.to_dict() == {"mor_aviat": 1, "mor_tard": 1, "peg_i_mor": 1}
+
+
+# ---------------------------------------------------------------- la visita de referència no mira el futur
+def test_baseline_gaps_are_not_filled_from_later_visits():
+    """Si a la 1a visita falta l'FVC, ha de quedar buida: ni el model estàtic ni el Cox veuen la posterior."""
+    import pandas as pd
+    from ela.evaluation import landmark_dataset
+    v = pd.DataFrame({"subject_id": [1, 1, 2, 2], "months_from_onset": [10.0, 20.0, 10.0, 20.0],
+                      "q3_swallowing": 3, "gastrostomy": False, "q12_resp_insufficiency": 4,
+                      "fvc_pct": [np.nan, 55.0, 90.0, np.nan]})
+    for out in (risk.build_dataset(v, "peg", 6, features=["fvc_pct"]),
+                survival_frame(v, "peg", features=["fvc_pct"])):
+        fvc = out.set_index("subject_id")["fvc_pct"]
+        assert np.isnan(fvc[1]) and fvc[2] == 90
+    last = landmark_dataset(v, pd.Series(dtype=float), 0, ["fvc_pct"], landmark="last").set_index("subject_id")
+    assert last.loc[1, "fvc_pct"] == 55 and np.isnan(last.loc[2, "fvc_pct"])

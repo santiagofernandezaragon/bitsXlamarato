@@ -3,6 +3,7 @@
 Ús:
     python scripts/run_pipelines.py                       # dades reals a data/raw/proact/
     python scripts/run_pipelines.py --synthetic           # genera i fa servir dades sintètiques
+    python scripts/run_pipelines.py --processed DIR       # dades ja netejades (subjects.csv, visits_long.csv)
     python scripts/run_pipelines.py --events peg niv --horizons 6 12 --no-survival
 
 Sortides:
@@ -19,12 +20,16 @@ from ela import history, risk, survival
 from ela.config import MODELS, PROACT_DIR, PROCESSED, RAW, REPORTS
 from ela.features import landmark_table, prepare_visits
 from ela.proact import build_visits
+from ela.processed import build_visits_processed
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", type=Path, default=PROACT_DIR)
-    ap.add_argument("--synthetic", action="store_true", help="usa dades sintètiques (no reals!)")
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--data-dir", type=Path, default=PROACT_DIR, help="CSV originals de PRO-ACT")
+    src.add_argument("--processed", type=Path, metavar="DIR",
+                     help="dades netejades (subjects.csv i visits_long.csv), en lloc de --data-dir")
+    src.add_argument("--synthetic", action="store_true", help="usa dades sintètiques (no reals!)")
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv", "death"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
@@ -41,7 +46,8 @@ def main() -> None:
         data_dir = write(RAW / "proact_synthetic", n=args.n_synthetic)
         print(f"⚠ Dades SINTÈTIQUES a {data_dir}: els resultats no tenen cap valor clínic.")
 
-    visits = prepare_visits(build_visits(data_dir))
+    visits = prepare_visits(build_visits_processed(args.processed) if args.processed
+                            else build_visits(data_dir))
     print(f"{len(visits)} visites, {visits['subject_id'].nunique()} pacients")
     PROCESSED.mkdir(parents=True, exist_ok=True)
     visits.to_parquet(PROCESSED / f"{source}_visits.parquet", index=False)

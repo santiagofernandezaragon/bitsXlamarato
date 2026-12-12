@@ -4,7 +4,8 @@ Sortides (a data/processed/):
   subjects.csv        una fila per subjecte (demografia, onset, escorial, riluzole,
                       mort i outcome gastrostomia + censura)
   visits_long.csv     una fila per (subjecte, visita) amb totes les mesures en columnes;
-                      join entre fonts amb finestra de +/-15 dies
+                      ALSFRS només el mateix dia; la resta de mesures, l'última ANTERIOR
+                      o del mateix dia (com a molt 92 dies abans), mai una de posterior
   features_subject.csv  per subjecte: baseline (valor a delta més proper a 0), últim
                       valor, slope per mes, mínim, màxim, nombre de visites
   labs_long.csv       laboratori en format llarg normalitzat
@@ -18,8 +19,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-JOIN_TOLERANCE_DAYS = 15
+MEASURE_TOLERANCE_DAYS = 92   # el mateix límit que ela.proact.MEASURE_TOLERANCE_DAYS
 MIN_LAB_COVERAGE = 0.30   # cobertura >= 30% dels subjectes per entrar al wide
+
+# Dia real de la mesura: per auditar que no és posterior a la visita. No són mesures.
+MEASURE_DAY_COLS = ["fvc_pct_days", "weight_kg_days"]
 
 MEASURE_COLS = [
     "alsfrs_r_total", "q1", "q2", "q3", "q4", "q5a", "q6", "q7", "q8", "q9", "q10",
@@ -30,22 +34,24 @@ MEASURE_COLS = [
 ]
 
 
-def _merge_asof_nearest(grid: pd.DataFrame, src: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-    """Join per subjecte amb finestra +/-15 dies al voltant del delta de la visita."""
-    src = src.sort_values("delta_days")
-    g = grid.sort_values("delta_days")
-    merged = pd.merge_asof(
-        g, src[["subject_id", "delta_days"] + cols],
-        on="delta_days", by="subject_id",
-        direction="nearest", tolerance=JOIN_TOLERANCE_DAYS,
-        suffixes=("", "_src"),
-    )
-    return merged.sort_values(["subject_id", "delta_days"]).reset_index(drop=True)
+def _attach_previous(grid: pd.DataFrame, src: pd.DataFrame, col: str,
+                     tolerance: int | None = MEASURE_TOLERANCE_DAYS, keep_day: bool = False) -> pd.DataFrame:
+    """Afegeix a cada visita l'últim valor no nul de `col` ANTERIOR o del mateix dia (mai posterior).
+
+    tolerance: antiguitat màxima en dies (None = sense límit).
+    keep_day : afegeix `<col>_days`, el dia real de la mesura.
+    """
+    s = src[["subject_id", "delta_days", col]].dropna()
+    s = s.astype({"subject_id": "int64", "delta_days": "int64"}).sort_values("delta_days", kind="stable")
+    if keep_day:
+        s[f"{col}_days"] = s["delta_days"]
+    return pd.merge_asof(grid.sort_values("delta_days", kind="stable"), s, on="delta_days", by="subject_id",
+                         direction="backward", tolerance=tolerance)
 
 
 def build_subjects(tables: dict[str, pd.DataFrame], outcome: pd.DataFrame) -> pd.DataFrame:
     demo = tables["DEMOGRAPHICS"]
-    subj = demo[["subject_id"]].copy()
+    subj = outcome[["subject_id"]].copy()        # tots els pacients, també els que no tenen demografia
     for name, cols in [
         ("ALSHISTORY", ["site_of_onset", "onset_delta", "diagnosis_delta", "delay_diagnosis_days", "disease_duration"]),
         ("ELESCORIAL", ["el_escorial"]),
@@ -75,7 +81,9 @@ def build_visits_long(tables: dict[str, pd.DataFrame], subjects: pd.DataFrame) -
     # ALSFRS (sense q5b: anti-leakage, només serveix per a l'outcome)
     als_cols = ["q1", "q2", "q3", "q4", "q5a", "q6", "q7", "q8", "q9", "q10",
                 "r_1", "r_2", "r_3", "alsfrs_r_total"]
-    v = _merge_asof_nearest(grid, als, als_cols)
+    # Només el mateix dia: un qüestionari no s'ha de repetir ni avançar a visites d'altres fonts
+    v = grid.merge(als[["subject_id", "delta_days", *als_cols]].drop_duplicates(
+        ["subject_id", "delta_days"], keep="last"), on=["subject_id", "delta_days"], how="left")
 
     def subscore(df, cols):
         return df[cols].sum(axis=1, min_count=len(cols))
@@ -85,12 +93,17 @@ def build_visits_long(tables: dict[str, pd.DataFrame], subjects: pd.DataFrame) -
     v["gross_motor_subscore"] = subscore(v, ["q7", "q8", "q9"])
     v["respiratory_subscore"] = subscore(v, ["r_1", "r_2", "r_3"])
 
-    v = _merge_asof_nearest(v, fvc, ["fvc_pct"])
-    v = _merge_asof_nearest(v, svc, ["svc_pct"])
+    v = _attach_previous(v, fvc, "fvc_pct", keep_day=True)
+    v = _attach_previous(v, svc, "svc_pct", keep_day=True)
     # fallback clínic: quan manca FVC s'usa SVC (pràctica habitual en ELA bulbar)
     v["fvc_pct"] = v["fvc_pct"].fillna(v["svc_pct"])
-    v = _merge_asof_nearest(v, vs, ["weight_kg", "height_cm", "bmi", "pulse",
-                                    "respiratory_rate", "bp_systolic", "bp_diastolic"])
+    v["fvc_pct_days"] = v["fvc_pct_days"].fillna(v["svc_pct_days"])
+    v = v.drop(columns="svc_pct_days")
+    v = _attach_previous(v, vs, "weight_kg", keep_day=True)
+    v = _attach_previous(v, vs, "height_cm", tolerance=None)     # constant en adults i sovint només basal
+    v["bmi"] = v["weight_kg"] / (v["height_cm"] / 100) ** 2
+    for c in ("pulse", "respiratory_rate", "bp_systolic", "bp_diastolic"):
+        v = _attach_previous(v, vs, c)
 
     # LABS: wide subjecte x delta x analít (només analits amb cobertura >= 30%)
     lab = labs.dropna(subset=["value"])
@@ -102,16 +115,18 @@ def build_visits_long(tables: dict[str, pd.DataFrame], subjects: pd.DataFrame) -
                 .reset_index()
                 .pivot(index=["subject_id", "delta_days"], columns="analyte", values="value")
                 .reset_index())
-    v = _merge_asof_nearest(v, lab_wide, keep_analytes)
+    for a in keep_analytes:
+        v = _attach_previous(v, lab_wide, a)
 
-    return v, keep_analytes
+    return v.sort_values(["subject_id", "delta_days"]).reset_index(drop=True), keep_analytes
 
 
 def build_features_subject(visits: pd.DataFrame) -> pd.DataFrame:
-    """Per subjecte: baseline (delta més proper a 0), últim, slope/mes, min, max, n_visites."""
+    """Per subjecte: baseline (valor no nul més proper al dia 0), últim, slope/mes, min, max, n_visites."""
     meas = [c for c in MEASURE_COLS if c in visits.columns]
     lab_cols = [c for c in visits.columns if c not in
-                {"subject_id", "delta_days", "delta_months", "time_since_onset", "time_since_diagnosis", *meas}]
+                {"subject_id", "delta_days", "delta_months", "time_since_onset", "time_since_diagnosis",
+                 *MEASURE_DAY_COLS, *meas}]
     all_meas = meas + lab_cols
 
     rows = []
@@ -121,11 +136,11 @@ def build_features_subject(visits: pd.DataFrame) -> pd.DataFrame:
                "n_visits": len(g),
                "first_visit_days": g["delta_days"].min(),
                "last_visit_days": g["delta_days"].max()}
-        base_idx = (g["delta_days"].abs()).idxmin()
         for c in all_meas:
             s = g[c]
-            row[f"{c}_baseline"] = s.loc[base_idx] if c in g.columns else np.nan
-            row[f"{c}_last"] = s.iloc[-1]
+            obs = s.dropna()                     # hi ha visites sense ALSFRS, sense FVC...
+            row[f"{c}_baseline"] = obs.loc[g.loc[obs.index, "delta_days"].abs().idxmin()] if len(obs) else np.nan
+            row[f"{c}_last"] = obs.iloc[-1] if len(obs) else np.nan
             row[f"{c}_min"] = s.min()
             row[f"{c}_max"] = s.max()
             x, y = g["delta_months"].to_numpy(), s.to_numpy(dtype=float)
@@ -139,12 +154,13 @@ def build_features_subject(visits: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_all(out_dir: Path, tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    from .outcome import build_outcome, gastrostomy_events
+    from .outcome import all_subject_ids, build_outcome, gastrostomy_events
 
     out_dir.mkdir(parents=True, exist_ok=True)
     outcome = build_outcome(tables["ALSFRS"], gastrostomy_events(tables["ADVERSEEVENTS"]),
                            tables["ALSHISTORY"], tables["DEATHDATA"],
-                           [tables["ALSFRS"], tables["FVC"], tables["SVC"], tables["VITALSIGNS"]])
+                           [tables["ALSFRS"], tables["FVC"], tables["SVC"], tables["VITALSIGNS"]],
+                           all_subject_ids(tables))
     subjects = build_subjects(tables, outcome)
     visits, keep_analytes = build_visits_long(tables, subjects)
     feats = build_features_subject(visits)

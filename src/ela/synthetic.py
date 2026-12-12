@@ -152,6 +152,65 @@ def write(out_dir: str | Path, n: int = 1500, seed: int = RANDOM_STATE) -> Path:
     return out
 
 
+def cleaning_tables(n: int = 300, seed: int = RANDOM_STATE) -> dict[str, pd.DataFrame]:
+    """Les mateixes dades sintètiques tal com surten dels parsers de `src/cleaning`."""
+    rng = np.random.default_rng(seed + 2)
+    raw = generate(n, seed)
+    als = raw["ALSFRS"].rename(columns={
+        "ALSFRS_Delta": "delta_days", "Q1_Speech": "q1", "Q2_Salivation": "q2", "Q3_Swallowing": "q3",
+        "Q4_Handwriting": "q4", "Q5a_Cutting_without_Gastrostomy": "q5a", "Q5b_Cutting_with_Gastrostomy": "q5b",
+        "Q6_Dressing_and_Hygiene": "q6", "Q7_Turning_in_Bed": "q7", "Q8_Walking": "q8",
+        "Q9_Climbing_Stairs": "q9", "Q10_Respiratory": "q10",
+        "R_1_Dyspnea": "r_1", "R_2_Orthopnea": "r_2", "R_3_Respiratory_Insufficiency": "r_3"})
+    als["alsfrs_r_total"] = np.nan
+    fvc = raw["FVC"].rename(columns={"Forced_Vital_Capacity_Delta": "delta_days"})
+    fvc["fvc_pct"] = fvc[[f"Subject_Liters_Trial_{i}" for i in (1, 2, 3)]].max(axis=1) / fvc["subject_normal"] * 100
+    vit = raw["VitalSigns"].rename(columns={"Vital_Signs_Delta": "delta_days", "Height": "height_cm"})
+    vit["weight_kg"] = vit["Weight"].where(vit["Weight_Units"] != "Pounds", vit["Weight"] * 0.45359237)
+    extra = vit.sample(frac=0.2, random_state=seed)             # dies només amb constants
+    extra["delta_days"] += 40
+    vit = pd.concat([vit, extra], ignore_index=True)
+    for c in ("pulse", "respiratory_rate", "bp_systolic", "bp_diastolic"):
+        vit[c] = 80.0
+    labs = als[["subject_id", "delta_days"]].assign(analyte="albumin", value=rng.normal(43, 3, len(als)))
+
+    demo = raw["demographics"].rename(columns={"Age": "age", "Sex": "sex"}).assign(ethnicity=None, race=None)
+    demo["sex"] = demo["sex"].str[0]
+    hist = raw["AlsHistory"].rename(columns={"Onset_Delta": "onset_delta", "Diagnosis_Delta": "diagnosis_delta",
+                                             "Site_of_Onset": "site_of_onset"})
+    hist["site_of_onset"] = hist["site_of_onset"].str.replace("Onset: ", "")
+    hist["delay_diagnosis_days"] = hist["diagnosis_delta"] - hist["onset_delta"]
+    hist["disease_duration"] = np.nan
+    death = raw["DeathData"].rename(columns={"Subject_Died": "died", "Death_Days": "death_days"})
+    death["died"] = death["died"].eq("Yes")
+    ids = demo.loc[rng.random(len(demo)) < 0.05, "subject_id"]  # gastrostomies per esdeveniment advers
+    adverse = pd.DataFrame({"subject_id": ids, "delta_days": rng.integers(30, 400, len(ids)),
+                            "preferred_term": "Gastrostomy", "lowest_level_term": "", "severity": "",
+                            "outcome": "", "is_gastrostomy": True})
+    per_subject = {"ELESCORIAL": ["el_escorial"], "RILUZOLE": ["used_riluzole"], "TREATMENT": ["study_arm"],
+                   "FAMILYHISTORY": ["family_hx_als_mutation", "family_hx_neuro_disease"]}
+    return {"ALSFRS": als, "FVC": fvc, "SVC": fvc[["subject_id", "delta_days"]].head(0).assign(svc_pct=0.0),
+            "VITALSIGNS": vit, "LABS": labs, "DEMOGRAPHICS": demo, "ALSHISTORY": hist, "DEATHDATA": death,
+            "ADVERSEEVENTS": adverse,
+            **{t: demo[["subject_id"]].assign(**dict.fromkeys(cols)) for t, cols in per_subject.items()}}
+
+
+def write_processed(out_dir: str | Path, n: int = 300, seed: int = RANDOM_STATE) -> Path:
+    """subjects.csv i visits_long.csv sintètics, muntats amb el codi real de `src/cleaning`."""
+    from cleaning.build import build_subjects, build_visits_long
+    from cleaning.outcome import all_subject_ids, build_outcome, gastrostomy_events
+
+    t = cleaning_tables(n, seed)
+    outcome = build_outcome(t["ALSFRS"], gastrostomy_events(t["ADVERSEEVENTS"]), t["ALSHISTORY"], t["DEATHDATA"],
+                            [t["ALSFRS"], t["FVC"], t["SVC"], t["VITALSIGNS"]], all_subject_ids(t))
+    subjects = build_subjects(t, outcome)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    subjects.to_csv(out / "subjects.csv", index=False)
+    build_visits_long(t, subjects)[0].to_csv(out / "visits_long.csv", index=False)
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("out_dir")

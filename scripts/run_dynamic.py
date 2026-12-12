@@ -3,6 +3,7 @@
 Ús:
     python scripts/run_dynamic.py --synthetic          # proves sense dades reals
     python scripts/run_dynamic.py                      # PRO-ACT real a data/raw/proact/
+    python scripts/run_dynamic.py --processed DIR      # dades ja netejades (subjects.csv, visits_long.csv)
     python scripts/run_dynamic.py --horizons 6 12 --competing-horizon 12
 
 Sortides a reports/<font>/:
@@ -18,12 +19,16 @@ from ela import competing, dynamic, history
 from ela.config import MODELS, PROACT_DIR, RAW, REPORTS
 from ela.features import prepare_visits
 from ela.proact import build_visits
+from ela.processed import build_visits_processed
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", type=Path, default=PROACT_DIR)
-    ap.add_argument("--synthetic", action="store_true")
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--data-dir", type=Path, default=PROACT_DIR, help="CSV originals de PRO-ACT")
+    src.add_argument("--processed", type=Path, metavar="DIR",
+                     help="dades netejades (subjects.csv i visits_long.csv), en lloc de --data-dir")
+    src.add_argument("--synthetic", action="store_true")
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
@@ -38,7 +43,8 @@ def main() -> None:
         source, data_dir = "synthetic", write(RAW / "proact_synthetic", n=args.n_synthetic)
         print("⚠ Dades SINTÈTIQUES: els resultats només serveixen per provar el codi.")
 
-    v = prepare_visits(build_visits(data_dir))
+    v = prepare_visits(build_visits_processed(args.processed) if args.processed
+                       else build_visits(data_dir))
     reports, models = REPORTS / source, MODELS / source
     many = v.groupby("subject_id").size().loc[lambda s: s >= 5].index
     examples = v[v["subject_id"].isin(many[:40])]   # els informes trien els que tenen visites prèvies

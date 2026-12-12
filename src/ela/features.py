@@ -10,7 +10,9 @@ anterior i aquesta (censura per interval): ho tractem com el temps de la visita.
 FUITES: els ítems que DEFINEIXEN una fita no poden ser predictors d'aquesta fita
 (xerrada del Dr. Caravaca: "predir la gastrostomia amb l'ítem 5b, o la VNI amb l'ítem 12").
 Per això cada fita té el seu conjunt de característiques (`features_for`): per a la PEG
-traiem l'ítem 3 de la subescala bulbar, del total i del ΔFS; per a la VNI, l'ítem 12.
+traiem els ítems 3 i 5 de les subescales, del total i del ΔFS; per a la VNI, l'ítem 12.
+L'ítem 5 hi és perquè la pregunta canvia amb la gastrostomia (5a -> 5b): a les dades netejades
+és NaN precisament quan ja n'hi ha, i aquest buit delataria la PEG.
 Els estadis King's/MiToS fan servir aquests ítems -> només per a la mort.
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .alsfrs import SUBSCORES, delta_fs
+from .alsfrs import ITEMS, SUBSCORES, delta_fs
 from .staging import add_stages
 
 BASE_FEATURES = [
@@ -41,12 +43,12 @@ EVENT_ITEMS = {"peg": "q3_swallowing", "niv": "q12_resp_insufficiency"}
 _COMMON = ["age", "sex_male", "bulbar_onset", "months_from_onset", "diagnostic_delay_months"]
 EVENT_FEATURES = {
     "peg": [*_COMMON, "alsfrs_wo_peg", "q1_speech", "q2_salivation", "bulbar_wo_peg",
-            "fine_motor_subscore", "gross_motor_subscore", "respiratory_subscore", "delta_fs_wo_peg"],
+            "fine_motor_wo_q5", "gross_motor_subscore", "respiratory_subscore", "delta_fs_wo_peg"],
     "niv": [*_COMMON, "alsfrs_wo_niv", "bulbar_subscore", "fine_motor_subscore",
             "gross_motor_subscore", "q10_dyspnea", "q11_orthopnea", "resp_wo_niv", "delta_fs_wo_niv"],
     "death": BASE_FEATURES,
-    # "Què arriba primer?" (PEG / VNI / mort): sense l'ítem 3 NI l'ítem 12
-    "first": [*_COMMON, "alsfrs_wo_both", "q1_speech", "q2_salivation", "fine_motor_subscore",
+    # "Què arriba primer?" (PEG / VNI / mort): sense els ítems 3, 5 NI 12
+    "first": [*_COMMON, "alsfrs_wo_both", "q1_speech", "q2_salivation", "fine_motor_wo_q5",
               "gross_motor_subscore", "q10_dyspnea", "q11_orthopnea", "delta_fs_wo_both"],
 }
 
@@ -97,16 +99,22 @@ def prepare_visits(visits: pd.DataFrame) -> pd.DataFrame:
     else:
         v["diagnostic_delay_months"] = np.nan
 
-    # Versions sense els ítems que defineixen cada fita
+    # Versions sense els ítems que defineixen cada fita (PEG: 3 i 5; VNI: 12). Se sumen els ítems,
+    # en lloc de restar del total, perquè un q5 buit no es propagui a les variables de la PEG.
+    def total_without(*items: str) -> pd.Series:
+        cols = [c for c in ITEMS if c not in items]
+        return v[cols].sum(axis=1, min_count=len(cols))
+
     m = v["months_from_onset"]
+    v["fine_motor_wo_q5"] = v["q4_handwriting"] + v["q6_dressing"]
     v["bulbar_wo_peg"] = v["q1_speech"] + v["q2_salivation"]
-    v["alsfrs_wo_peg"] = v["alsfrs_r_total"] - v["q3_swallowing"]
-    v["delta_fs_wo_peg"] = ((44 - v["alsfrs_wo_peg"]) / m).where(m > 0)
+    v["alsfrs_wo_peg"] = total_without("q3_swallowing", "q5_cutting")
+    v["delta_fs_wo_peg"] = ((40 - v["alsfrs_wo_peg"]) / m).where(m > 0)
     v["resp_wo_niv"] = v["q10_dyspnea"] + v["q11_orthopnea"]
     v["alsfrs_wo_niv"] = v["alsfrs_r_total"] - v["q12_resp_insufficiency"]
     v["delta_fs_wo_niv"] = ((44 - v["alsfrs_wo_niv"]) / m).where(m > 0)
-    v["alsfrs_wo_both"] = v["alsfrs_r_total"] - v["q3_swallowing"] - v["q12_resp_insufficiency"]
-    v["delta_fs_wo_both"] = ((40 - v["alsfrs_wo_both"]) / m).where(m > 0)
+    v["alsfrs_wo_both"] = total_without("q3_swallowing", "q5_cutting", "q12_resp_insufficiency")
+    v["delta_fs_wo_both"] = ((36 - v["alsfrs_wo_both"]) / m).where(m > 0)
     return add_history(v)
 
 
@@ -157,14 +165,29 @@ def event_times(v: pd.DataFrame, id_col: str = "subject_id") -> pd.DataFrame:
     else:
         out["death"] = np.nan
     out["last_visit"] = v.groupby(id_col)[t].max()
+    # Gastrostomia amb data coneguda (esdeveniment advers) després de l'última visita: cap visita la
+    # mostra. La comptem amb el mateix marge que la mort; més enllà ja no hi ha seguiment.
+    if "gastrostomy_months_from_onset" in v:
+        g = v.groupby(id_col)["gastrostomy_months_from_onset"].first()
+        out["peg"] = out["peg"].fillna(g.where(g <= out["last_visit"] + GRACE_MONTHS))
     return out
+
+
+def reference_visit(v: pd.DataFrame, id_col: str = "subject_id", time_col: str = "months_from_onset",
+                    which: str = "first") -> pd.DataFrame:
+    """La primera (o l'última) visita SENCERA de cada pacient, amb els seus NaN.
+
+    No fem servir groupby().first(): agafa el primer valor no nul de cada columna i, si a la
+    primera visita falta l'FVC o el pes, l'ompliria amb el d'una visita posterior (fuita del futur).
+    """
+    v = v.sort_values([id_col, time_col], kind="stable")
+    return v.drop_duplicates(id_col, keep=which).set_index(id_col)
 
 
 def landmark_table(v: pd.DataFrame, features: list[str] = BASE_FEATURES,
                    id_col: str = "subject_id") -> pd.DataFrame:
     """Una fila per pacient amb les característiques a la PRIMERA visita (landmark)."""
-    v = v.sort_values([id_col, "months_from_onset"])
-    first = v.groupby(id_col).first()
+    first = reference_visit(v, id_col)
     cols = [c for c in features if c in first.columns]
     return first[cols]
 

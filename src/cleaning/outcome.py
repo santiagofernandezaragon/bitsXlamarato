@@ -8,6 +8,8 @@ Decisions tancades:
       * primera visita ALSFRS amb Q5b_Cutting_with_Gastrostomy informat (ALSFRS_Delta >= 0)
   - gast_prevalent si l'esdeveniment és <= 0 o <= diagnosis_delta
   - censor_time = min(Death_Days, última visita, 730) amb censor_reason
+  - es calcula per a TOTS els pacients (`all_subject_ids`), no només els de DEATHDATA: molts
+    assajos no hi informen i les seves gastrostomies es perdrien
   - ANTI-LEAKAGE total: Q5b i els AE de gastrostomia només serveixen per a
     l'outcome, mai entren com a features.
 """
@@ -22,6 +24,13 @@ ADMIN_CENSOR_DAYS = 730
 AE_WINDOW = (-30, 3000)
 
 
+def all_subject_ids(tables: dict[str, pd.DataFrame]) -> pd.Index:
+    """Tots els pacients amb dades basals, de mort o alguna visita clínica."""
+    sources = ("DEMOGRAPHICS", "ALSHISTORY", "DEATHDATA", "ALSFRS", "FVC", "SVC", "VITALSIGNS")
+    ids = pd.concat([tables[t]["subject_id"] for t in sources])
+    return pd.Index(np.sort(ids.astype("int64").unique()), name="subject_id")
+
+
 def gastrostomy_events(ae: pd.DataFrame) -> pd.DataFrame:
     """AE rellevants (gastrostomia) amb start_date_delta dins la finestra."""
     g = ae[ae["is_gastrostomy"]].copy()
@@ -31,8 +40,8 @@ def gastrostomy_events(ae: pd.DataFrame) -> pd.DataFrame:
 
 def build_outcome(alsfrs: pd.DataFrame, events: pd.DataFrame,
                   history: pd.DataFrame, death: pd.DataFrame,
-                  visit_sources: list[pd.DataFrame]) -> pd.DataFrame:
-    """Taula d'outcome per subjecte."""
+                  visit_sources: list[pd.DataFrame], subject_ids: pd.Index) -> pd.DataFrame:
+    """Taula d'outcome: una fila per cada pacient de `subject_ids`."""
     # 1) gastrostomia via Q5b informat a una visita ALSFRS (delta >= 0)
     q5b = alsfrs[alsfrs["q5b"].notna() & (alsfrs["delta_days"] >= 0)]
     gast_alsfrs = q5b.groupby("subject_id")["delta_days"].min().rename("gast_time_alsfrs")
@@ -48,7 +57,7 @@ def build_outcome(alsfrs: pd.DataFrame, events: pd.DataFrame,
     last = last.rename("last_visit_days")
 
     out = pd.concat([gast_alsfrs, gast_ae, last], axis=1)
-    out = out.reindex(death["subject_id"]).reset_index().rename(columns={"index": "subject_id"})
+    out = out.reindex(pd.Index(subject_ids, name="subject_id")).reset_index()
 
     out["gast_time"] = out[["gast_time_alsfrs", "gast_time_ae"]].min(axis=1)
     out["gast_event"] = out["gast_time"].notna().astype(int)
@@ -65,7 +74,7 @@ def build_outcome(alsfrs: pd.DataFrame, events: pd.DataFrame,
 
     d = death.set_index("subject_id")
     out = out.merge(d[["died", "death_days"]], left_on="subject_id", right_index=True, how="left")
-    out["died"] = out["died"].fillna(False).astype(bool)
+    out["died"] = out["died"].eq(True)                          # sense registre de mort -> False
 
     # censura: min(mort, última visita, 730)
     cand = pd.concat([out["death_days"], out["last_visit_days"],
@@ -76,6 +85,10 @@ def build_outcome(alsfrs: pd.DataFrame, events: pd.DataFrame,
          out["last_visit_days"].notna() & (out["last_visit_days"] == out["censor_time"])],
         ["death", "last_visit"], default="admin_730")
     out["censor_reason"] = reasons
+    # Sense cap visita ni data de mort no hi ha seguiment: no és una censura administrativa
+    no_followup = out["death_days"].isna() & out["last_visit_days"].isna()
+    out.loc[no_followup, "censor_time"] = np.nan
+    out.loc[no_followup, "censor_reason"] = "no_followup"
     # temps d'anàlisi de supervivència
     out["time_days"] = np.minimum(out["gast_time"].fillna(np.inf), out["censor_time"]).replace(np.inf, np.nan)
     out["time_months"] = out["time_days"] / 30.44

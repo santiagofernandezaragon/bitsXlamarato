@@ -21,28 +21,29 @@ DATA_DICTIONARY = {
         ("study_arm", "braç de l'assaig (només info, NO feature)"),
         ("died / death_days", "mort i dia de mort"),
         ("gast_time", "dies fins a gastrostomia (mínim AE + Q5b); NA si no hi ha esdeveniment"),
-        ("gast_event", "1 si gast_time definit"),
+        ("gast_event", "1 si gast_time definit; calculat per a tots els pacients, també els que no surten a DEATHDATA"),
         ("gast_prevalent", "1 si l'esdeveniment és prevalent (<=0 o <= diagnosis_delta)"),
         ("gast_source", "alsfrs_q5b / adverse_event / both"),
-        ("censor_time / censor_reason", "min(mort, última visita, 730); death/last_visit/admin_730"),
+        ("censor_time / censor_reason", "min(mort, última visita, 730); death/last_visit/admin_730/no_followup (sense visites ni mort)"),
         ("time_days / time_months", "temps d'anàlisi = min(gast_time, censor_time)"),
     ],
     "visits_long.csv": [
         ("subject_id, delta_days, delta_months", "clau visita; delta_months = delta_days/30.44"),
         ("time_since_onset / time_since_diagnosis", "delta - onset/diagnosis_delta"),
-        ("q1..q10, r_1..r_3, alsfrs_r_total", "ALSFRS-R per ítem (0-4) i total (0-48); q5b exclos per anti-leakage"),
+        ("q1..q10, r_1..r_3, alsfrs_r_total", "ALSFRS-R per ítem (0-4) i total (0-48); q5b exclos per anti-leakage (q5a buit = 5b respost o ítem perdut). Només al dia exacte del qüestionari"),
         ("bulbar_subscore", "q1+q2+q3"),
         ("fine_motor_subscore", "q4+q5a+q6"),
         ("gross_motor_subscore", "q7+q8+q9"),
         ("respiratory_subscore", "r_1+r_2+r_3"),
         ("fvc_pct / svc_pct", "màxim pct_of_Normal dels 3 intents (0 o >120 -> NA; si falta el pct es calcula amb liters/subject_normal). fvc_pct fa servir SVC quan FVC no està disponible"),
-        ("weight_kg / height_cm / bmi", "pes 30-250 kg; alçada 100-250 cm (0->NA, <100->polzades); bmi només amb alçada vàlida"),
+        ("weight_kg / height_cm / bmi", "pes 30-250 kg; alçada 100-250 cm (0->NA, <100->polzades); bmi = pes a la visita / última alçada coneguda^2"),
+        ("fvc_pct_days / weight_kg_days", "dia real de la mesura feta servir (sempre <= delta_days)"),
         ("pulse, respiratory_rate, bp_*", "signes vitals"),
-        ("<analit>", "labs wide: join per finestra +/-15 dies; només analits amb cobertura >=30%"),
+        ("<analit>", "labs wide; només analits amb cobertura >=30%"),
     ],
     "features_subject.csv": [
-        ("<mesura>_baseline", "valor a la visita amb delta més proper a 0"),
-        ("<mesura>_last", "valor a l'última visita"),
+        ("<mesura>_baseline", "valor no nul més proper al dia 0"),
+        ("<mesura>_last", "últim valor no nul"),
         ("<mesura>_slope_per_month", "pendent lineal (regressió sobre delta_months)"),
         ("<mesura>_min / _max", "mínim i màxim observats"),
         ("n_visits, first_visit_days, last_visit_days", "cobertura temporal del subjecte"),
@@ -84,6 +85,8 @@ def write_readme(out_dir: Path, data: dict, stats: dict) -> None:
         for col, desc in rows:
             lines.append(f"- `{col}` — {desc}")
         lines.append("")
+    lines += ["**Unió entre fonts:** FVC, SVC, constants i laboratori són l'última mesura anterior o del mateix "
+              "dia, com a molt 92 dies abans (l'alçada, sense límit). Mai una mesura posterior a la visita.", ""]
     lines += ["## Cobertura de features clau (>50% exigida)", ""]
     for c, v in stats["coverage"].items():
         lines.append(f"- `{c}`: {v:.1%}")

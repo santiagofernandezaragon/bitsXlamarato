@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
 from .config import RANDOM_STATE
-from .features import GRACE_MONTHS
+from .features import GRACE_MONTHS, reference_visit
 
 
 def group_folds(y: pd.Series, groups: pd.Series, n_splits: int = 5):
@@ -58,9 +58,8 @@ def landmark_dataset(visits: pd.DataFrame, event_time: pd.Series, horizon_months
     Exclou pacients que ja tenien la fita a la visita de referència i pacients amb
     target desconegut (vegeu `horizon_labels`).
     """
-    v = visits.sort_values([id_col, time_col])
-    ref = v.groupby(id_col).first() if landmark == "first" else v.groupby(id_col).last()
-    last_seen = v.groupby(id_col)[time_col].max()
+    ref = reference_visit(visits, id_col, time_col, landmark)
+    last_seen = visits.groupby(id_col)[time_col].max()
 
     t0 = ref[time_col]
     te = event_time.reindex(ref.index)
