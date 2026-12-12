@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.db import Base, SessionLocal, engine
 from app.main import app as api
-from app.db_models import Patient, User
+from app.db_models import Feedback, Patient, PatientEntry, Prediction, User, Visit
 from app.auth import hash_password
 
 Base.metadata.create_all(bind=engine)
@@ -26,7 +26,9 @@ def db():
 @pytest.fixture()
 def client(db):
     # usuaris: admin, metge (id 2) amb un pacient (id 1), altre metge (id 3), pacient (id 4)
-    db.query(User).delete(); db.query(Patient).delete(); db.commit()
+    for m in (Feedback, Prediction, Visit, PatientEntry, User, Patient):
+        db.query(m).delete()
+    db.commit()
     admin = User(role="admin", auth_ref="admin", password_hash=hash_password("adminpw"))
     doc = User(role="doctor", auth_ref="dr-house", password_hash=hash_password("docpw"))
     doc2 = User(role="doctor", auth_ref="dr-who", password_hash=hash_password("docpw"))
