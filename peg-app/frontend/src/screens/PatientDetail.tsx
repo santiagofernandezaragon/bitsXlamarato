@@ -305,7 +305,7 @@ export default function PatientDetail() {
             )}
             Model: {pred.model_version}
             {pred.landmark_visit_date && <> · predicció a partir de la visita del {pred.landmark_visit_date}</>}
-            {" "}· calculada el {summary.latest_prediction_at}
+            {" "}· amb data del {summary.latest_prediction_at}
           </p>
           <p className="text-gray-800 bg-gray-50 rounded p-3">{pred.explanation}</p>
           <div className="flex flex-wrap gap-2">

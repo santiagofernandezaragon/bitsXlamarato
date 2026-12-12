@@ -61,7 +61,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const tok = getToken();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(`/api${path}`, { ...init, headers: { ...headers, ...(init.headers as object) } });
-  if (res.status === 401) { setToken(null); throw new Error("Sessió caducada"); }
+  if (res.status === 401 && tok) { setToken(null); throw new Error("Sessió caducada"); }
   if (!res.ok) { let msg = `HTTP ${res.status}`; try { msg = (await res.json()).detail ?? msg } catch {} throw new Error(msg); }
   return res.json() as Promise<T>;
 }

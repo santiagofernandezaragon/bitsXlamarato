@@ -24,6 +24,8 @@ def build_request(patient: Patient, db: Session, sim: dict | None = None,
         history.append(HistoryPoint(date=e.date, source="patient", fvc_pct=e.fvc_pct,
                                     weight_kg=e.weight_kg))
     history.sort(key=lambda h: h.date)
+    if landmark and not sim:            # predicció en una data: només el que se sabia aleshores
+        history = [h for h in history if h.date <= landmark]
     if sim:
         history.append(_simulated_point(history, sim, landmark))
         history.sort(key=lambda h: h.date)
@@ -36,7 +38,7 @@ def build_request(patient: Patient, db: Session, sim: dict | None = None,
             bmi = round(w / (patient.height_cm / 100) ** 2, 1)
     return PredictRequest(
         patient_id=str(patient.id),
-        landmark_date=landmark or date.today(),
+        landmark_date=landmark or max([date.today()] + [h.date for h in history]),
         history=history,
         baseline=Baseline(age=patient.age, sex=patient.sex, onset_site=patient.onset_site,
                           bmi_at_baseline=bmi, height_cm=patient.height_cm,
@@ -64,20 +66,51 @@ def _simulated_point(history: list[HistoryPoint], sim: dict, landmark: date | No
                         fvc_pct=sim.get("fvc_pct"), weight_kg=sim.get("weight_kg"))
 
 
+def real_predictions(patient_id: int, db: Session):
+    """Prediccions del pacient sense les simulacions (what-if): aquestes es desen a la taula, però
+    no són mai la predicció vigent ni surten a la corba de risc (punt 3.5)."""
+    return db.query(Prediction).filter(Prediction.patient_id == patient_id,
+                                       Prediction.triggered_by != "simulation")
+
+
+def latest_prediction(patient_id: int, db: Session) -> Prediction | None:
+    """Predicció vigent: la de data més recent i, si n'hi ha més d'una, l'última calculada."""
+    return (real_predictions(patient_id, db)
+            .order_by(Prediction.landmark_date.desc(), Prediction.id.desc()).first())
+
+
+async def predict_for_new_data(patient: Patient, db: Session, triggered_by: str,
+                               when: date) -> tuple[PredictResponse | dict | None, bool, str | None]:
+    """Predicció per a una visita o entrada, amb la data d'aquella dada (no la d'avui).
+
+    Si la dada és antiga i ja n'hi ha de posteriors (visites, entrades, prediccions, o la PEG/VNI
+    feta), també canvia la predicció vigent: es recalcula i és la que es retorna.
+    """
+    result = await predict_and_save(patient, db, triggered_by, landmark=when)
+    dates = [d for model in (Visit, PatientEntry)
+             for (d,) in db.query(model.date).filter(model.patient_id == patient.id)]
+    dates += [d for (d,) in real_predictions(patient.id, db).with_entities(Prediction.landmark_date)]
+    dates += [d for d in (patient.peg_date, patient.niv_date) if d and d <= date.today()]
+    last = max(dates, default=when)
+    if last > when:
+        result = await predict_and_save(patient, db, triggered_by, landmark=last)
+    return result
+
+
 async def predict_and_save(patient: Patient, db: Session, triggered_by: str,
-                           sim: dict | None = None) -> tuple[PredictResponse | None, bool, str | None]:
+                           sim: dict | None = None, landmark: date | None = None) -> tuple[PredictResponse | None, bool, str | None]:
     """Crida el provider i guarda la predicció. Retorna (resposta, stale, error).
 
     Si el provider falla: no es guarda res nou i es marca stale l'última predicció.
     """
-    landmark = sim.get("date") if sim else None
+    if sim:
+        landmark = sim.get("date")
     req = build_request(patient, db, sim=sim, landmark=landmark)
     try:
         provider = get_provider()
         resp = await provider.predict(req)
     except Exception as e:                      # regla 5.4.1: l'app no es trenca
-        last = (db.query(Prediction).filter(Prediction.patient_id == patient.id)
-                .order_by(Prediction.id.desc()).first())
+        last = latest_prediction(patient.id, db)
         stale_resp = last.response if last else None
         return stale_resp, True, f"{type(e).__name__}: {e}"
     row = Prediction(patient_id=patient.id, model_version=resp.model_version,
