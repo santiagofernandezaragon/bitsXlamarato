@@ -62,6 +62,8 @@ def build_subjects(tables: dict[str, pd.DataFrame], outcome: pd.DataFrame) -> pd
         subj = subj.merge(tables[name][["subject_id"] + cols], on="subject_id", how="left")
     subj = subj.merge(demo, on="subject_id", how="left")
     subj = subj.merge(outcome, on="subject_id", how="left")
+    # categoria explícita per als missing: permet modelar amb tots els pacients
+    subj["site_of_onset_filled"] = subj["site_of_onset"].fillna("Unknown")
     return subj.sort_values("subject_id").reset_index(drop=True)
 
 

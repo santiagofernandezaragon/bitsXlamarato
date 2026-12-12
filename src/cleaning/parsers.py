@@ -95,6 +95,20 @@ def parse_alshistory(path: Path) -> pd.DataFrame:
         if flag("site_of_onset_other"): return "Other"
         return None
     df["site_of_onset"] = df.apply(from_flags, axis=1)
+    # fallback addicional: Location / Symptom (p. ex. BULBAR, UPPER LIMB, Speech...)
+    def from_location(loc):
+        if not isinstance(loc, str): return None
+        l = loc.upper()
+        if any(k in l for k in ("BULBAR", "MOUTH", "SPEECH", "SWALLOW", "TONGUE", "JAW")): return "Bulbar"
+        if any(k in l for k in ("TRUNK", "BACK", "SPINE", "AXIAL", "NECK")): return "Spinal"
+        if any(k in l for k in ("LIMB", "ARM", "LEG", "HAND", "FOOT", "EXTREMITY")): return "Limb"
+        return None
+    loc_site = df["location"].map(from_location) if "location" in df.columns else None
+    sym_site = df["symptom"].map(lambda s: "Bulbar" if isinstance(s, str) and s in ("Speech", "Swallowing") else None) if "symptom" in df.columns else None
+    if loc_site is not None:
+        df["site_of_onset"] = df["site_of_onset"].fillna(loc_site)
+    if sym_site is not None:
+        df["site_of_onset"] = df["site_of_onset"].fillna(sym_site)
     df["onset_delta"] = num(df["onset_delta"])
     dg = num(df["diagnosis_delta"])
     df["diagnosis_delta"] = dg.where(dg.between(-3650, 730))  # fora de rang -> NA
