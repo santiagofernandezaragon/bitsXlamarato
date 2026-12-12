@@ -4,3 +4,5 @@ sqlalchemy>=2
 psycopg[binary]
 pytest
 httpx
+PyJWT
+bcrypt

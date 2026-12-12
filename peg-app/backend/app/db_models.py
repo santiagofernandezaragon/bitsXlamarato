@@ -24,10 +24,12 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     role: Mapped[str] = mapped_column(String(16))            # 'doctor'|'patient'|'admin'
-    auth_ref: Mapped[str] = mapped_column(String(255))       # referència d'autenticació (Fase 3: JWT)
+    auth_ref: Mapped[str] = mapped_column(String(255), unique=True)  # username (Fase 3: login)
+    password_hash: Mapped[str] = mapped_column(String(255))   # bcrypt (punt 10: mai en clar)
     patient_id: Mapped[int | None] = mapped_column(ForeignKey("patients.id"), nullable=True)
 
-    patient: Mapped["Patient | None"] = relationship(back_populates="user")
+    patient: Mapped["Patient | None"] = relationship(
+        "Patient", foreign_keys="User.patient_id")   # si rol=patient, la seva fitxa
 
 
 class Patient(Base):
@@ -39,8 +41,10 @@ class Patient(Base):
     onset_site: Mapped[str | None] = mapped_column(String(32), nullable=True)
     height_cm: Mapped[float | None] = mapped_column(nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # Fase 3: metge assignat
 
-    user: Mapped["User | None"] = relationship(back_populates="patient")
+    doctor: Mapped["User | None"] = relationship(
+        "User", foreign_keys="Patient.doctor_id")    # metge assignat (Fase 3)
     visits: Mapped[list["Visit"]] = relationship(back_populates="patient")
     entries: Mapped[list["PatientEntry"]] = relationship(back_populates="patient")
     predictions: Mapped[list["Prediction"]] = relationship(back_populates="patient")
