@@ -5,7 +5,9 @@ Decisions tancades:
   - gast_time = mínim entre:
       * AE de gastrostomia (Preferred_Term amb gastrostom/feeding tube/peg,
         Start_Date_Delta >= 0 i dins [-30, 3000])
-      * primera visita ALSFRS amb Q5b_Cutting_with_Gastrostomy informat (ALSFRS_Delta >= 0)
+      * primera visita ALSFRS amb Q5b_Cutting_with_Gastrostomy informat i Q5a BUIT (ALSFRS_Delta >= 0).
+        5a i 5b són excloents: algun assaig omple totes dues caselles a tothom, i allà el 5b no
+        indica gastrostomia
   - gast_prevalent si l'esdeveniment és <= 0 o <= diagnosis_delta
   - censor_time = min(Death_Days, última visita, 730) amb censor_reason
   - es calcula per a TOTS els pacients (`all_subject_ids`), no només els de DEATHDATA: molts
@@ -42,8 +44,8 @@ def build_outcome(alsfrs: pd.DataFrame, events: pd.DataFrame,
                   history: pd.DataFrame, death: pd.DataFrame,
                   visit_sources: list[pd.DataFrame], subject_ids: pd.Index) -> pd.DataFrame:
     """Taula d'outcome: una fila per cada pacient de `subject_ids`."""
-    # 1) gastrostomia via Q5b informat a una visita ALSFRS (delta >= 0)
-    q5b = alsfrs[alsfrs["q5b"].notna() & (alsfrs["delta_days"] >= 0)]
+    # 1) gastrostomia via Q5b informat, sense Q5a, a una visita ALSFRS (delta >= 0)
+    q5b = alsfrs[alsfrs["q5b"].notna() & alsfrs["q5a"].isna() & (alsfrs["delta_days"] >= 0)]
     gast_alsfrs = q5b.groupby("subject_id")["delta_days"].min().rename("gast_time_alsfrs")
 
     # 2) gastrostomia via AE (finestra [-30, 3000])

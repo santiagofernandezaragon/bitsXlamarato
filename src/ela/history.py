@@ -95,6 +95,17 @@ def load(path: Path) -> list[dict]:
     return [json.loads(s) for s in Path(path).read_text(encoding="utf-8").splitlines() if s.strip()]
 
 
+def load_sources(reports_dir: Path, sources: list[str]) -> list[dict]:
+    """Execucions d'una o més fonts. Si n'hi ha més d'una, per ordre de data i amb la font a l'etiqueta."""
+    runs = []
+    for source in sources:
+        for run in load(Path(reports_dir) / source / FILENAME):
+            if len(sources) > 1:
+                run["label"] = f"{source}: {run['label'] or run['script']}"
+            runs.append(run)
+    return sorted(runs, key=lambda r: datetime.fromisoformat(r["timestamp"]))
+
+
 def _cells(run: dict, metrics: list[str]) -> dict:
     """(capçalera 1, capçalera 2, mètrica) -> (valor, n, prevalença)."""
     out = {}

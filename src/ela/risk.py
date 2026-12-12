@@ -27,15 +27,28 @@ from .evaluation import bootstrap_ci, group_folds, landmark_dataset
 from .features import event_times, features_for
 
 
-def make_models() -> dict:
+def impute_median(model):
+    """Posa la imputació amb la mediana davant d'un model. En fer fit dins de cada fold, la mediana
+    surt només dels pacients d'entrenament."""
+    return make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True)
+                         .set_output(transform="pandas"), model)
+
+
+def make_models(impute_all: bool = False) -> dict:
+    """Logística (sempre imputada) i XGBoost.
+
+    impute_all: l'XGBoost també rep les dades imputades, sense NaN. Si no, aprèn del fet que una
+    variable FALTI, i a PRO-ACT això pot identificar l'assaig en lloc de l'estat del pacient.
+    """
     from xgboost import XGBClassifier
 
+    xgb = XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05,
+                        subsample=0.8, colsample_bytree=0.8, eval_metric="logloss",
+                        random_state=RANDOM_STATE, n_jobs=-1)
     return {
         "logistic": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                                   LogisticRegression(max_iter=1000)),
-        "xgboost": XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05,
-                                 subsample=0.8, colsample_bytree=0.8, eval_metric="logloss",
-                                 random_state=RANDOM_STATE, n_jobs=-1),
+        "xgboost": impute_median(xgb) if impute_all else xgb,
     }
 
 
@@ -60,7 +73,7 @@ def build_dataset(visits: pd.DataFrame, event: str, horizon: float,
 
 
 def run(visits: pd.DataFrame, event: str = "peg", horizon: float = 6,
-        features: list[str] | None = None, n_splits: int = 5) -> RiskResult:
+        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = False) -> RiskResult:
     features = features if features is not None else features_for(event)
     data = build_dataset(visits, event, horizon, features)
     feats = [c for c in features if c in data.columns]
@@ -70,7 +83,7 @@ def run(visits: pd.DataFrame, event: str = "peg", horizon: float = 6,
 
     res = RiskResult(event, horizon, len(data), float(y.mean()), features=feats)
     oof = data[["subject_id", "target"]].copy()
-    for name, model in make_models().items():
+    for name, model in make_models(impute_all).items():
         pred = np.full(len(y), np.nan)
         for tr, te in group_folds(y, groups, n_splits):
             m = clone(model).fit(X.iloc[tr], y.iloc[tr])
@@ -125,7 +138,10 @@ def save_report(res: RiskResult, X_all: pd.DataFrame, out_dir: Path, model_dir: 
     try:
         import shap
         Xs = X_all[res.features]
-        sv = shap.TreeExplainer(res.models["xgboost"]).shap_values(Xs)
+        xgb = res.models["xgboost"]
+        if hasattr(xgb, "steps"):        # --impute-all: SHAP sobre el que rep l'XGBoost, ja imputat
+            Xs, xgb = xgb[:-1].transform(Xs), xgb[-1]
+        sv = shap.TreeExplainer(xgb).shap_values(Xs)
         shap.summary_plot(sv, Xs, show=False)
         plt.tight_layout(); plt.savefig(out / "shap_summary.png", dpi=150); plt.close()
     except Exception as e:  # SHAP no ha de tombar el pipeline

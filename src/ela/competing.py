@@ -29,6 +29,7 @@ from sklearn.preprocessing import StandardScaler
 from .config import RANDOM_STATE
 from .evaluation import group_folds
 from .features import GRACE_MONTHS, event_times, features_for
+from .risk import impute_median
 
 ID, T = "subject_id", "months_from_onset"
 OUTCOMES = {0: "cap", 1: "PEG primer", 2: "VNI primer", 3: "mort primer", 4: "PEG i VNI alhora"}
@@ -104,14 +105,16 @@ def dynamic_first_dataset(v: pd.DataFrame, horizon: float, features: list[str] |
     return out.reset_index(drop=True)
 
 
-def _models() -> dict:
+def _models(impute_all: bool = False) -> dict:
+    """Com `risk.make_models`, però multiclasse."""
     from xgboost import XGBClassifier
+    xgb = XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05, subsample=0.8,
+                        colsample_bytree=0.8, objective="multi:softprob",
+                        eval_metric="mlogloss", random_state=RANDOM_STATE, n_jobs=-1)
     return {
         "logistic": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                                   LogisticRegression(max_iter=2000)),
-        "xgboost": XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05, subsample=0.8,
-                                 colsample_bytree=0.8, objective="multi:softprob",
-                                 eval_metric="mlogloss", random_state=RANDOM_STATE, n_jobs=-1),
+        "xgboost": impute_median(xgb) if impute_all else xgb,
     }
 
 
@@ -136,7 +139,7 @@ class CompetingResult:
 
 
 def run_dynamic(v: pd.DataFrame, horizon: float = 12, features: list[str] | None = None,
-                n_splits: int = 5, min_class_size: int = 20) -> CompetingResult:
+                n_splits: int = 5, min_class_size: int = 20, impute_all: bool = False) -> CompetingResult:
     data = dynamic_first_dataset(v, horizon, features)
     # Classes massa petites (p.ex. 'PEG i VNI alhora') -> fora, i ho diem
     counts = data["target"].value_counts()
@@ -153,7 +156,7 @@ def run_dynamic(v: pd.DataFrame, horizon: float = 12, features: list[str] | None
     res = CompetingResult(horizon, [int(c) for c in classes], len(data), groups.nunique(),
                           {OUTCOMES[int(c)]: int(n) for c, n in data["target"].value_counts().items()}, feats)
     oof = data[[ID, "_t"]].rename(columns={"_t": T}).assign(target=data["target"], visit_idx=data.get("visit_idx", 0))
-    for name, model in _models().items():
+    for name, model in _models(impute_all).items():
         P = np.zeros((len(y), len(classes)))
         for tr, te in group_folds(y, groups, n_splits):
             m = clone(model)

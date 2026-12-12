@@ -163,6 +163,10 @@ def cleaning_tables(n: int = 300, seed: int = RANDOM_STATE) -> dict[str, pd.Data
         "Q9_Climbing_Stairs": "q9", "Q10_Respiratory": "q10",
         "R_1_Dyspnea": "r_1", "R_2_Orthopnea": "r_2", "R_3_Respiratory_Insufficiency": "r_3"})
     als["alsfrs_r_total"] = np.nan
+    # Un "assaig" omple sempre les caselles 5a i 5b (passa a PRO-ACT): allà el 5b no és gastrostomia
+    both_boxes = als["subject_id"] % 12 == 0
+    als["q5a"] = als["q5a"].where(~both_boxes, als["q5a"].fillna(als["q5b"]))
+    als["q5b"] = als["q5b"].where(~both_boxes, als["q5a"])
     fvc = raw["FVC"].rename(columns={"Forced_Vital_Capacity_Delta": "delta_days"})
     fvc["fvc_pct"] = fvc[[f"Subject_Liters_Trial_{i}" for i in (1, 2, 3)]].max(axis=1) / fvc["subject_normal"] * 100
     vit = raw["VitalSigns"].rename(columns={"Vital_Signs_Delta": "delta_days", "Height": "height_cm"})
@@ -179,6 +183,7 @@ def cleaning_tables(n: int = 300, seed: int = RANDOM_STATE) -> dict[str, pd.Data
     hist = raw["AlsHistory"].rename(columns={"Onset_Delta": "onset_delta", "Diagnosis_Delta": "diagnosis_delta",
                                              "Site_of_Onset": "site_of_onset"})
     hist["site_of_onset"] = hist["site_of_onset"].str.replace("Onset: ", "")
+    hist["diagnosis_delta"] = hist["diagnosis_delta"].where(hist["subject_id"] % 12 != 0)   # i no hi informa
     hist["delay_diagnosis_days"] = hist["diagnosis_delta"] - hist["onset_delta"]
     hist["disease_duration"] = np.nan
     death = raw["DeathData"].rename(columns={"Subject_Died": "died", "Death_Days": "death_days"})

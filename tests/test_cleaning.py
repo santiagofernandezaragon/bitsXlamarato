@@ -18,12 +18,27 @@ def test_outcome_covers_patients_missing_from_deathdata():
     t = cleaning_tables(n=200, seed=3)
     out = outcome_of(t).set_index("subject_id")
     missing = set(t["DEMOGRAPHICS"]["subject_id"]) - set(t["DEATHDATA"]["subject_id"])
-    with_q5b = set(t["ALSFRS"].loc[t["ALSFRS"]["q5b"].notna(), "subject_id"])
+    with_q5b = set(t["ALSFRS"].loc[t["ALSFRS"]["q5b"].notna() & t["ALSFRS"]["q5a"].isna(), "subject_id"])
     assert missing & with_q5b                                   # el cas que abans es perdia
     assert set(out.index) == set(t["DEMOGRAPHICS"]["subject_id"])
     assert out.loc[sorted(missing & with_q5b), "gast_event"].eq(1).all()
     assert out["gast_event"].notna().all()
     assert not out.loc[sorted(missing), "died"].any()
+
+
+def test_item_5b_only_counts_when_5a_is_empty():
+    """Algun assaig omple 5a i 5b a tothom: no són gastrostomies."""
+    t = cleaning_tables(n=200, seed=3)
+    als = t["ALSFRS"]
+    both = als.loc[als["q5a"].notna() & als["q5b"].notna(), "subject_id"].unique()
+    out = outcome_of(t).set_index("subject_id")
+    assert len(both) > 10
+    assert not out.loc[both, "gast_source"].isin(["alsfrs_q5b", "both"]).any()
+    # I un 5b de debò després de visites amb totes dues caselles sí que compta, amb la seva data
+    als = pd.DataFrame({"subject_id": 1, "delta_days": [0, 90, 180], "q5a": [4, 3, np.nan], "q5b": [4, 3, 2]})
+    no_adverse = gastrostomy_events(t["ADVERSEEVENTS"]).head(0)
+    r = build_outcome(als, no_adverse, t["ALSHISTORY"], t["DEATHDATA"], [als], pd.Index([1])).iloc[0]
+    assert r["gast_time"] == 180
 
 
 def test_patient_without_any_followup_is_not_administratively_censored():

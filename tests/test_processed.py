@@ -88,6 +88,13 @@ def test_real_measurement_day_is_used_when_available(tmp_path, capsys):
     assert "versió antiga" in capsys.readouterr().out
 
 
+def test_warns_when_gastrostomies_are_false(tmp_path, capsys):
+    make(tmp_path, [full(0), full(90)], gast_time=90, gast_event=1, gast_source="alsfrs_q5b")
+    assert "GASTROSTOMIES FALSES" in capsys.readouterr().out
+    make(tmp_path, [full(0), full(90, q5a=np.nan)], gast_time=90, gast_event=1, gast_source="alsfrs_q5b")
+    assert "GASTROSTOMIES FALSES" not in capsys.readouterr().out
+
+
 def test_weight_reference_comes_from_any_row(tmp_path):
     rows = [{"delta_days": -10, "weight_kg": 80, "height_cm": 200}, full(0, weight_kg=76), full(30)]
     v = make(tmp_path, rows)

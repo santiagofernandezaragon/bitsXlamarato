@@ -76,3 +76,37 @@ def test_render_splits_wide_tables():
     text = history.render(cols, [["avui abc", "prova", *["0.700"] * 10]], width=60)
     assert max(map(len, text.splitlines())) <= 60
     assert all(f"columna {i}" in text for i in range(10))
+
+
+def test_load_sources_merges_by_date_and_names_the_source(tmp_path):
+    def save(source, when, auc, label):
+        history.append({**risk_run(auc, label=label), "timestamp": when}, tmp_path / source)
+    save("proact", "2026-12-12T10:00:00+01:00", 0.70, "a")
+    save("proact", "2026-12-12T12:00:00+01:00", 0.72, None)
+    save("proact_clean", "2026-12-12T11:00:00+01:00", 0.75, "b")
+
+    assert [r["label"] for r in history.load_sources(tmp_path, ["proact"])] == ["a", None]
+    both = history.load_sources(tmp_path, ["proact", "proact_clean"])
+    assert [r["label"] for r in both] == ["proact: a", "proact_clean: b", "proact: run_pipelines"]
+    assert [row[2] for row in history.comparison(both)[1]] == ["0.700", "0.750 +0.050✓", "0.720 -0.030✗"]
+
+
+@pytest.mark.parametrize("script", ["run_pipelines", "run_dynamic"])
+def test_processed_runs_go_to_their_own_source(script, tmp_path, monkeypatch):
+    """--processed no pot escriure res a la font "proact"."""
+    import runpy
+    from ela import config
+    from ela.synthetic import write_processed
+    for name in ("REPORTS", "MODELS", "PROCESSED"):
+        monkeypatch.setattr(config, name, tmp_path / name)
+    args = ["--events", "peg", "--horizons", "6"] + (["--no-survival"] if script == "run_pipelines" else [])
+    data = write_processed(tmp_path / "data", n=300, seed=1)
+    monkeypatch.setattr("sys.argv", [script, "--processed", str(data), *args])
+    runpy.run_path(str(config.ROOT / "scripts" / f"{script}.py"), run_name="__main__")
+
+    assert [p.name for p in (tmp_path / "REPORTS").iterdir()] == ["proact_clean"]
+    assert [p.name for p in (tmp_path / "MODELS").iterdir()] == ["proact_clean"]
+    [entry] = history.load(tmp_path / "REPORTS" / "proact_clean" / history.FILENAME)
+    assert entry["impute_all"] is True                          # per defecte amb --processed
+    if script == "run_pipelines":
+        assert [p.name for p in (tmp_path / "PROCESSED").iterdir()] == ["proact_clean_visits.parquet"]

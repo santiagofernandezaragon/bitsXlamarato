@@ -62,7 +62,7 @@ COLMAP_SUBJECTS = {
 # Dia real de la mesura. Només a les dades generades amb el `src/cleaning` corregit.
 MEASURE_DAYS = ("fvc_pct_days", "weight_kg_days")
 
-_TEXT = {"subject_id", "sex", "site_of_onset", "died"}
+_TEXT = {"subject_id", "sex", "site_of_onset", "died", "gast_source"}
 _REPEAT_DAYS = 15      # finestra d'unió de la versió antiga del pipeline d'origen
 
 
@@ -95,7 +95,7 @@ def _add_weight(v: pd.DataFrame) -> pd.DataFrame:
 def build_visits_processed(base: Path, verbose: bool = True) -> pd.DataFrame:
     """Mateixa taula que `proact.build_visits`, des de les dades netejades."""
     base = Path(base)
-    subjects = _read(base / "subjects.csv", COLMAP_SUBJECTS)
+    subjects = _read(base / "subjects.csv", COLMAP_SUBJECTS, optional=("gast_source",))
     if subjects["subject_id"].duplicated().any():
         raise ValueError("subjects.csv té pacients repetits: hauria de tenir una fila per pacient.")
     subjects["died"] = subjects["died"].astype(str).str.strip().str.lower().isin({"true", "1", "1.0", "yes"})
@@ -113,6 +113,7 @@ def build_visits_processed(base: Path, verbose: bool = True) -> pd.DataFrame:
     others = v[[c for c in ITEMS if c != "q5_cutting"]].notna().all(axis=1)
     no_q5 = others & v["q5_cutting"].isna()
     keep = others & (v["q5_cutting"].notna() | v["gastrostomy"])
+    _warn_false_gastrostomies(v)
     if verbose:
         _report(v, keep, others, no_q5, n_raw)
     v = v[keep].copy()
@@ -122,8 +123,19 @@ def build_visits_processed(base: Path, verbose: bool = True) -> pd.DataFrame:
     v["death_months_from_onset"] = (v["death_days"] - v["onset_days"]) / DAYS_PER_MONTH
     v["gastrostomy_months_from_onset"] = (v["gast_time"] - v["onset_days"]) / DAYS_PER_MONTH
     v = add_scores(v)
-    v = v.drop(columns=["days_from_onset", "height_cm", "gast_time", "gast_event"])
+    v = v.drop(columns=["days_from_onset", "height_cm", "gast_time", "gast_event", "gast_source"], errors="ignore")
     return v.sort_values(["subject_id", "months_from_onset"]).reset_index(drop=True)
+
+
+def _warn_false_gastrostomies(v: pd.DataFrame) -> None:
+    """Dades generades quan qualsevol 5b comptava com a gastrostomia, encara que també hi hagués el 5a."""
+    if "gast_source" not in v:
+        return
+    first_5b = v[v["gast_source"].eq("alsfrs_q5b") & (v["days"] == v["gast_time"]) & v["q3_swallowing"].notna()]
+    share = first_5b["q5_cutting"].notna().mean() if len(first_5b) else 0
+    if share > 0.05:
+        print(f"[processed] ⚠ GASTROSTOMIES FALSES: el {share:.0%} de les que venen del 5b també tenen el 5a omplert. "
+              "Els resultats de PEG no són vàlids: torna a generar les dades amb scripts/clean_proact.py")
 
 
 def _report(v: pd.DataFrame, keep: pd.Series, others: pd.Series, no_q5: pd.Series, n_raw: int) -> None:

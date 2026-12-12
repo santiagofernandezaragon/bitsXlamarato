@@ -67,7 +67,7 @@ def _auc(y, p, w=None):
 
 
 def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6,
-        features: list[str] | None = None, n_splits: int = 5) -> DynamicResult:
+        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = False) -> DynamicResult:
     data = dynamic_dataset(v, event, horizon, features)
     feats = [c for c in data.columns if c not in {ID, "_t", "target", "weight"}]
     X, y, w, groups = data[feats], data["target"], data["weight"], data[ID]
@@ -77,7 +77,7 @@ def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6,
     res = DynamicResult(event, horizon, len(data), groups.nunique(), float(np.average(y, weights=w)), feats)
     oof = data[[ID, "_t", "target", "weight"]].rename(columns={"_t": T})
     oof["visit_idx"] = data["visit_idx"] if "visit_idx" in data else 0
-    for name, model in make_models().items():
+    for name, model in make_models(impute_all).items():
         pred = np.full(len(y), np.nan)
         for tr, te in group_folds(y, groups, n_splits):
             m = clone(model)

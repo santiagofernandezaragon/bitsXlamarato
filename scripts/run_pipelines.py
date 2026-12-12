@@ -6,7 +6,7 @@
     python scripts/run_pipelines.py --processed DIR       # dades ja netejades (subjects.csv, visits_long.csv)
     python scripts/run_pipelines.py --events peg niv --horizons 6 12 --no-survival
 
-Sortides:
+Sortides (<font> = proact, proact_clean amb --processed, o synthetic):
     reports/<font>/<event>_<H>m/      metrics.json, roc_calibration.png, shap_summary.png, ...
     reports/<font>/survival_<event>/  kaplan_meier.png, cox_hazard_ratios.{csv,png}, metrics.json
     models/<font>/risk_<event>_<H>m.joblib
@@ -34,11 +34,17 @@ def main() -> None:
     ap.add_argument("--events", nargs="+", default=["peg", "niv", "death"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
     ap.add_argument("--no-survival", action="store_true")
+    ap.add_argument("--impute-all", action=argparse.BooleanOptionalAction, default=None,
+                    help="l'XGBoost també rep les dades imputades amb la mediana de cada fold, sense NaN "
+                         "(per defecte, només amb --processed)")
     ap.add_argument("--label", help="etiqueta de l'execució a l'historial (vegeu compare_runs.py)")
     args = ap.parse_args()
+    impute_all = bool(args.processed) if args.impute_all is None else args.impute_all
     run = history.new_run("run_pipelines", args.label)
+    run["impute_all"] = impute_all
+    print(f"XGBoost {'amb imputació (mediana de cada fold)' if impute_all else 'amb els NaN tal com són'}")
 
-    source = "proact"
+    source = "proact_clean" if args.processed else "proact"
     data_dir = args.data_dir
     if args.synthetic:
         from ela.synthetic import write
@@ -58,7 +64,7 @@ def main() -> None:
     for event in args.events:
         for h in args.horizons:
             try:
-                res = risk.run(visits, event, h)
+                res = risk.run(visits, event, h, impute_all=impute_all)
             except ValueError as e:
                 print(f"  {event} {h:g}m: {e}")
                 continue

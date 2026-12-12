@@ -20,7 +20,7 @@ DATA_DICTIONARY = {
         ("used_riluzole", "bool"),
         ("study_arm", "braç de l'assaig (només info, NO feature)"),
         ("died / death_days", "mort i dia de mort"),
-        ("gast_time", "dies fins a gastrostomia (mínim AE + Q5b); NA si no hi ha esdeveniment"),
+        ("gast_time", "dies fins a gastrostomia (mínim AE + Q5b amb Q5a buit); NA si no hi ha esdeveniment"),
         ("gast_event", "1 si gast_time definit; calculat per a tots els pacients, també els que no surten a DEATHDATA"),
         ("gast_prevalent", "1 si l'esdeveniment és prevalent (<=0 o <= diagnosis_delta)"),
         ("gast_source", "alsfrs_q5b / adverse_event / both"),
@@ -70,6 +70,8 @@ DISCARDED = [
 
 def write_readme(out_dir: Path, data: dict, stats: dict) -> None:
     subjects, visits = data["subjects"], data["visits"]
+    als = data["tables"]["ALSFRS"]
+    both_boxes = als.loc[als["q5a"].notna() & als["q5b"].notna(), "subject_id"].nunique()
     lines = [
         "# Dades PRO-ACT netejades — bitsXlaMarató 2026",
         "",
@@ -99,6 +101,7 @@ def write_readme(out_dir: Path, data: dict, stats: dict) -> None:
         "",
         f"- gast_event = 1: {stats['events']} ({stats['events']/stats['n_subjects']:.1%})",
         f"- gast_prevalent = 1: {stats['prevalent']}",
+        f"- pacients amb Q5a i Q5b omplerts alhora (aquest Q5b no compta com a gastrostomia): {both_boxes}",
         f"- censor_reason: {subjects['censor_reason'].value_counts().to_dict()}",
         f"- gast_source: {subjects.loc[subjects.gast_event==1, 'gast_source'].value_counts().to_dict()}",
         "",

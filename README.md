@@ -83,7 +83,9 @@ python scripts/run_dynamic.py --synthetic     # o sense --synthetic amb PRO-ACT 
 ## Dades netejades (`--processed`)
 
 `run_pipelines.py` i `run_dynamic.py` accepten `--processed DIR` amb les sortides de `src/cleaning`.
-El carregador (`processed.py`) retorna la mateixa taula que `proact.build_visits`.
+El carregador (`processed.py`) retorna la mateixa taula que `proact.build_visits`. Els resultats van a una
+font a part, `proact_clean` (`reports/proact_clean/`, `models/proact_clean/`, amb historial propi), i no
+sobreescriuen els de les dades originals (`proact`).
 
 - **Ítem 5**: aquestes dades no porten el 5b, així que `q5a` és buit quan ja hi ha gastrostomia. Es
   demanen els 12 ítems, però `q5a` pot faltar si el dia de la visita és >= `gast_time`; si no,
@@ -101,6 +103,13 @@ El carregador (`processed.py`) retorna la mateixa taula que `proact.build_visits
   ```bash
   python scripts/clean_proact.py --src DIR_AMB_F_PROACT_CSV --out DIR_NOU
   ```
+- **Ítem 5b**: només indica gastrostomia si el 5a és buit. Algun assaig omple totes dues caselles a
+  tothom; comptar-ho com a PEG donava un terç de falsos positius entre les PEG per 5b a 6 mesos.
+- **Valors que falten**: amb `--processed`, l'XGBoost rep les dades imputades amb la mediana de cada fold,
+  com la logística (`--no-impute-all` ho desactiva; `--impute-all` ho activa amb les altres fonts). Sense
+  això aprenia de quines variables falten, cosa que pot identificar l'assaig. `diagnostic_delay_months`
+  només s'usa per a la mort. `python scripts/check_missing.py --processed DIR` mostra, en recomptes
+  agregats, com es relacionen els buits amb la PEG i amb `gast_source`.
 - El carregador imprimeix recomptes agregats. Mireu-los abans d'interpretar els resultats.
 
 ## Historial d'experiments
@@ -110,14 +119,16 @@ python scripts/run_pipelines.py --label "mort com a risc competitiu"
 python scripts/run_dynamic.py --label "afegeix FVC"
 python scripts/compare_runs.py --last 5                  # --synthetic per a les dades sintètiques
 python scripts/compare_runs.py --metric brier n
+python scripts/compare_runs.py --source proact_clean          # dades netejades
+python scripts/compare_runs.py --source proact proact_clean   # totes dues fonts en una taula
 ```
 
 Cada execució afegeix una línia a `reports/<font>/history.jsonl` amb la data, el commit, l'etiqueta i
 les mètriques **agregades** de cada model (res per pacient). `compare_runs.py` mostra una fila per
 execució i la diferència amb l'anterior que té la mateixa mètrica. Un `*` avisa que ha canviat la n o
 la prevalença: llavors la diferència no es deu només al model. Mireu també l'IC de l'AUC (és a
-l'historial) abans de donar per bona una millora petita. `reports/proact/` és al `.gitignore`, així
-que l'historial és local.
+l'historial) abans de donar per bona una millora petita. `reports/proact/` i
+`reports/proact_clean/` són al `.gitignore`, així que l'historial és local.
 
 ## Dades (MAI al git)
 

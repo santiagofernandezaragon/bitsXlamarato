@@ -6,7 +6,7 @@
     python scripts/run_dynamic.py --processed DIR      # dades ja netejades (subjects.csv, visits_long.csv)
     python scripts/run_dynamic.py --horizons 6 12 --competing-horizon 12
 
-Sortides a reports/<font>/:
+Sortides a reports/<font>/ (<font> = proact, proact_clean amb --processed, o synthetic):
     dynamic_<fita>_<H>m/   AUC per nº de visita, calibratge, trajectòries de risc de pacients
     competing/             CIF Aalen-Johansen (total, bulbar, espinal) i probabilitats per pacient
 Models a models/<font>/ (dynamic_*.joblib, competing_*.joblib) per a l'app.
@@ -33,11 +33,17 @@ def main() -> None:
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
     ap.add_argument("--competing-horizon", type=float, default=12)
+    ap.add_argument("--impute-all", action=argparse.BooleanOptionalAction, default=None,
+                    help="l'XGBoost també rep les dades imputades amb la mediana de cada fold, sense NaN "
+                         "(per defecte, només amb --processed)")
     ap.add_argument("--label", help="etiqueta de l'execució a l'historial (vegeu compare_runs.py)")
     args = ap.parse_args()
+    impute_all = bool(args.processed) if args.impute_all is None else args.impute_all
     run = history.new_run("run_dynamic", args.label)
+    run["impute_all"] = impute_all
+    print(f"XGBoost {'amb imputació (mediana de cada fold)' if impute_all else 'amb els NaN tal com són'}")
 
-    source, data_dir = "proact", args.data_dir
+    source, data_dir = "proact_clean" if args.processed else "proact", args.data_dir
     if args.synthetic:
         from ela.synthetic import write
         source, data_dir = "synthetic", write(RAW / "proact_synthetic", n=args.n_synthetic)
@@ -54,7 +60,7 @@ def main() -> None:
     for event in args.events:
         for h in args.horizons:
             try:
-                res = dynamic.run(v, event, h)
+                res = dynamic.run(v, event, h, impute_all=impute_all)
             except ValueError as e:
                 print(f"  {event} {h:g}m: {e}")
                 continue
@@ -72,7 +78,7 @@ def main() -> None:
     _, table = competing.cumulative_incidence(fe)
     print(table.round(3).to_string(index=False))
     try:
-        cres = competing.run_dynamic(v, args.competing_horizon)
+        cres = competing.run_dynamic(v, args.competing_horizon, impute_all=impute_all)
         run["results"] += history.competing_rows(cres)
         for k, m in cres.metrics.items():
             extra = f"  AUC VNI-abans-que-PEG={m['auc_niv_before_peg']:.3f}" if "auc_niv_before_peg" in m else ""

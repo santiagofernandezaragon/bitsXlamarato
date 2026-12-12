@@ -40,7 +40,9 @@ GRACE_MONTHS = 3.0
 # Ítems que defineixen cada fita (no es poden fer servir com a predictors d'aquesta fita)
 EVENT_ITEMS = {"peg": "q3_swallowing", "niv": "q12_resp_insufficiency"}
 
-_COMMON = ["age", "sex_male", "bulbar_onset", "months_from_onset", "diagnostic_delay_months"]
+# Sense diagnostic_delay_months (només és als models de mort): amb PRO-ACT no aporta res per a PEG/VNI
+# (HR ~1,00) i el fet que falti depèn de l'assaig, que també determina com es registra la gastrostomia.
+_COMMON = ["age", "sex_male", "bulbar_onset", "months_from_onset"]
 EVENT_FEATURES = {
     "peg": [*_COMMON, "alsfrs_wo_peg", "q1_speech", "q2_salivation", "bulbar_wo_peg",
             "fine_motor_wo_q5", "gross_motor_subscore", "respiratory_subscore", "delta_fs_wo_peg"],
