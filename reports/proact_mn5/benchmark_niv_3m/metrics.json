@@ -1,0 +1,169 @@
+{
+  "event": "niv",
+  "horizon_months": 3,
+  "n_rows": 31002,
+  "n_patients": 5046,
+  "prevalence_patient_weighted": 0.11677696884112106,
+  "features": {
+    "naive": [
+      "delta_fs_wo_niv"
+    ],
+    "lizio_like": [
+      "age",
+      "resp_wo_niv"
+    ],
+    "dynamic_logistic": [
+      "age",
+      "sex_male",
+      "bulbar_onset",
+      "months_from_onset",
+      "diagnostic_delay_months",
+      "alsfrs_wo_niv",
+      "bulbar_subscore",
+      "fine_motor_subscore",
+      "gross_motor_subscore",
+      "q10_dyspnea",
+      "q11_orthopnea",
+      "resp_wo_niv",
+      "delta_fs_wo_niv",
+      "visit_idx",
+      "months_since_first_visit",
+      "alsfrs_wo_niv_slope",
+      "alsfrs_wo_niv_recent",
+      "resp_wo_niv_slope",
+      "resp_wo_niv_recent"
+    ],
+    "dynamic_xgboost": [
+      "age",
+      "sex_male",
+      "bulbar_onset",
+      "months_from_onset",
+      "diagnostic_delay_months",
+      "alsfrs_wo_niv",
+      "bulbar_subscore",
+      "fine_motor_subscore",
+      "gross_motor_subscore",
+      "q10_dyspnea",
+      "q11_orthopnea",
+      "resp_wo_niv",
+      "delta_fs_wo_niv",
+      "visit_idx",
+      "months_since_first_visit",
+      "alsfrs_wo_niv_slope",
+      "alsfrs_wo_niv_recent",
+      "resp_wo_niv_slope",
+      "resp_wo_niv_recent"
+    ]
+  },
+  "results": {
+    "naive": {
+      "auc": [
+        0.6668810475034276,
+        0.6502620914793809,
+        0.6828686127156346
+      ],
+      "brier": [
+        0.10070604406650177,
+        0.09588974270441941,
+        0.10562779296929102
+      ],
+      "scaled_brier": [
+        0.023599590507597856,
+        0.012930302051411309,
+        0.034080019021299174
+      ],
+      "cal_slope": [
+        0.9985263253652582,
+        0.867110882568733,
+        1.1458208003317314
+      ],
+      "cal_intercept": [
+        2.4564188727330127e-05,
+        -0.006519562878992603,
+        0.006657584998119501
+      ]
+    },
+    "lizio_like": {
+      "auc": [
+        0.703707163527142,
+        0.6860252379367605,
+        0.7192350897789289
+      ],
+      "brier": [
+        0.09609229099717419,
+        0.09159293297422584,
+        0.10094612747311486
+      ],
+      "scaled_brier": [
+        0.06833246059445652,
+        0.053236533704022496,
+        0.08116682143545599
+      ],
+      "cal_slope": [
+        0.9944582425381083,
+        0.9138920956101757,
+        1.0708410381402806
+      ],
+      "cal_intercept": [
+        -8.142663534048411e-05,
+        -0.006848608538553645,
+        0.0064419209373612965
+      ]
+    },
+    "dynamic_logistic": {
+      "auc": [
+        0.7388508931342892,
+        0.7248849764800062,
+        0.7542864859860514
+      ],
+      "brier": [
+        0.09518041017614354,
+        0.09073811178181117,
+        0.09996545729417827
+      ],
+      "scaled_brier": [
+        0.07717364600011734,
+        0.06254288819231682,
+        0.0920238755301861
+      ],
+      "cal_slope": [
+        0.9649098368774929,
+        0.8984169525766479,
+        1.0341088224859545
+      ],
+      "cal_intercept": [
+        1.8648661467543515e-05,
+        -0.006598349753619179,
+        0.006289960027802861
+      ]
+    },
+    "dynamic_xgboost": {
+      "auc": [
+        0.7461958967611748,
+        0.7319332413090914,
+        0.7611559690536182
+      ],
+      "brier": [
+        0.09390386585442495,
+        0.08947638920868425,
+        0.09872338894003924
+      ],
+      "scaled_brier": [
+        0.08955044433446702,
+        0.07404742452361471,
+        0.10448712922615852
+      ],
+      "cal_slope": [
+        0.8766255476830521,
+        0.8144969593929238,
+        0.9448969175152339
+      ],
+      "cal_intercept": [
+        0.0021305742771555863,
+        -0.004237008870380389,
+        0.008422627363034875
+      ]
+    }
+  },
+  "warnings": []
+}

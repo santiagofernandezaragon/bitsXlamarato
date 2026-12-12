@@ -1,0 +1,38 @@
+{
+  "event": "death",
+  "horizon_months": 6,
+  "n": 4305,
+  "prevalence": 0.042044134727061554,
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "diagnostic_delay_months",
+    "alsfrs_r_total",
+    "bulbar_subscore",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "respiratory_subscore",
+    "delta_fs",
+    "kings_stage_num",
+    "mitos_stage",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "models": {
+    "logistic": {
+      "auc": 0.8058541565073871,
+      "auc_lo": 0.7765620461044752,
+      "auc_hi": 0.8336715741413931,
+      "brier": 0.0379313249249756
+    },
+    "xgboost": {
+      "auc": 0.8004351297619112,
+      "auc_lo": 0.7710606299177549,
+      "auc_hi": 0.8318116320308426,
+      "brier": 0.037678628250879316
+    }
+  }
+}
