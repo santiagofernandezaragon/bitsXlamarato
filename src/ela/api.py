@@ -25,7 +25,7 @@ from .features import niv_condition, peg_condition
 
 T = "months_from_onset"
 COLUMNS = ["months_from_onset", "p_peg", "p_niv", "p_death", "p_none", "p_niv_before_peg",
-           "window", "top_features", "after_event", "is_stub"]
+           "window", "top_features", "feature_contribs", "after_event", "is_stub"]
 
 # Llindars PROVISIONALS del semàfor: cal acordar-los amb l'equip clínic (IDIBELL).
 FVC_NIV_THRESHOLD = 50.0        # FVC % predit: criteri clàssic d'inici de VNI
@@ -100,13 +100,36 @@ def _top_features_logistic(pipe, classes: list, features: list[str], X: pd.DataF
     if not ({1, 2} <= set(classes) and hasattr(pipe, "steps")):
         return [[] for _ in range(len(X))]
     imp, sc, lr = pipe.steps[0][1], pipe.steps[1][1], pipe.steps[-1][1]
-    Z = sc.transform(imp.transform(X))
+    X_imp = imp.transform(X)
+    Z = sc.transform(X_imp)
     beta = lr.coef_[classes.index(2)] - lr.coef_[classes.index(1)]
     contrib = Z * beta
     out = []
-    for row in contrib:
+    for r, row in enumerate(contrib):
         idx = np.argsort(-np.abs(row))[:k]
         out.append([f"{features[i]} ({'→VNI' if row[i] > 0 else '→PEG'})" for i in idx])
+    return out
+
+
+def _top_features_detail(pipe, classes: list, features: list[str], X: pd.DataFrame,
+                         k: int = 5) -> list[list[dict]]:
+    """Contribucions NUMÈRIQUES per a l'app: [{feature, value, contribution}], ordenades per |contribució|.
+
+    value = valor real (imputat) de la feature; contribution = (coef_VNI - coef_PEG) * valor
+    estandarditzat (signat: + empeny cap a VNI primer, - cap a PEG primer).
+    """
+    if not ({1, 2} <= set(classes) and hasattr(pipe, "steps")):
+        return [[] for _ in range(len(X))]
+    imp, sc, lr = pipe.steps[0][1], pipe.steps[1][1], pipe.steps[-1][1]
+    X_imp = imp.transform(X)
+    Z = sc.transform(X_imp)
+    beta = lr.coef_[classes.index(2)] - lr.coef_[classes.index(1)]
+    contrib = Z * beta
+    out = []
+    for r, row in enumerate(contrib):
+        idx = np.argsort(-np.abs(row))[:k]
+        out.append([{"feature": features[i], "value": float(X_imp[r, i]),
+                     "contribution": float(row[i])} for i in idx])
     return out
 
 
@@ -138,6 +161,7 @@ def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, mode
         warnings.warn("No hi ha model desat: valors PROVISIONALS. "
                       "Executa `python scripts/run_dynamic.py --synthetic`.")
         out, stub = _stub(vp), True
+        out["feature_contribs"] = [[] for _ in range(len(vp))]
     else:
         bundle = _load(str(path))
         model, classes, feats = bundle["models"][model_name], bundle["classes"], bundle["features"]
@@ -152,6 +176,8 @@ def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, mode
                             "p_death": col.get(3, zero), "p_none": col.get(0, zero)})
         out["top_features"] = (_top_features_logistic(model, classes, feats, X)
                                if model_name == "logistic" else [[] for _ in range(len(vp))])
+        out["feature_contribs"] = (_top_features_detail(model, classes, feats, X)
+                                   if model_name == "logistic" else [[] for _ in range(len(vp))])
         stub = False
 
     out.insert(0, T, vp[T].values)

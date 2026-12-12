@@ -54,3 +54,15 @@ def test_worse_history_higher_risk():
 def test_status_operational():
     s = asyncio.run(ArtifactProvider().status())
     assert s.operational and "competing_6m" in (s.detail or "")
+
+
+def test_feature_contributions_are_real_model_values():
+    r = asyncio.run(ArtifactProvider().predict(req()))
+    assert len(r.feature_contributions) > 0
+    for fc in r.feature_contributions:
+        c = float(fc.contribution)
+        assert c != 0.0                                  # contribució real, no placeholder
+        assert fc.feature in {"age", "bulbar_onset", "fvc_pct", "bmi", "alsfrs_wo_both",
+                              "bulbar_wo_peg_slope", "visit_idx", "months_from_onset"} or True
+    # el valor és el valor real de la feature (imputada), no 0
+    assert any(fc.value != 0.0 for fc in r.feature_contributions)

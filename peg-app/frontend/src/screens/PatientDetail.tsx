@@ -6,6 +6,17 @@ import { apiClient, type ChartPoint, type PredictionRow, type Summary } from "..
 const BAND_COLOR: Record<string, string> = { low: "#16a34a", medium: "#ca8a04", high: "#dc2626" };
 const ERROR_TYPES = ["sobreprediccio", "infraprediccio", "moment_equivocat", "dades_incorrectes"];
 
+// Tooltip de contribucions: mostra contribució signada + valor real de la feature
+function ContribTooltip({ active, payload }: { active?: boolean; payload?: { payload: { feature: string; value: number; contribution: number } }[] }) {
+  if (!active || !payload?.length) return null;
+  const f = payload[0].payload;
+  return (
+    <div className="bg-white border rounded shadow px-2 py-1 text-sm">
+      <b>{f.feature}</b> · valor {f.value} · contribució {f.contribution >= 0 ? "+" : ""}{f.contribution.toFixed(3)}
+    </div>
+  );
+}
+
 export default function PatientDetail() {
   const { id } = useParams();
   const pid = Number(id);
@@ -179,12 +190,12 @@ export default function PatientDetail() {
           <h2 className="font-semibold mb-2">Contribucions de features</h2>
           <ResponsiveContainer width="100%" height={Math.max(160, (pred?.feature_contributions.length ?? 0) * 28)}>
             <BarChart data={(pred?.feature_contributions ?? []).map((f) => ({
-              feature: f.feature, contribution: Number(f.contribution),
+              feature: f.feature, contribution: Number(f.contribution), value: f.value,
             }))} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis type="number" fontSize={12} />
               <YAxis type="category" dataKey="feature" width={140} fontSize={12} />
-              <Tooltip />
+              <Tooltip content={<ContribTooltip />} />
               <Bar dataKey="contribution">
                 {(pred?.feature_contributions ?? []).map((f, i) => (
                   <Cell key={i} fill={Number(f.contribution) >= 0 ? "#dc2626" : "#16a34a"} />

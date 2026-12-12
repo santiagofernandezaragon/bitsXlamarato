@@ -101,9 +101,15 @@ class ArtifactProvider:
         reasons = [] if n >= 3 else ["menys de 3 punts d'historial"]
         if not any(h.fvc_pct is not None for h in request.history):
             reasons.append("cap mesura de FVC")
-        fcs = [FeatureContribution(feature=t.split(" (")[0], value=0.0,
-                                   contribution="+0.10" if "→VNI" in t else "-0.10")
-               for t in (row["top_features"] or [])]
+        # contribucions NUMÈRIQUES que retorna el model (ela.api feature_contribs)
+        detail = row.get("feature_contribs") or []
+        fcs = [FeatureContribution(feature=d["feature"], value=round(float(d["value"]), 3),
+                                   contribution=f"{float(d['contribution']):+.3f}")
+               for d in detail]
+        if not fcs:   # fallback al format text (models antics)
+            fcs = [FeatureContribution(feature=t.split(" (")[0], value=0.0,
+                                       contribution="+0.10" if "→VNI" in t else "-0.10")
+                   for t in (row["top_features"] or [])]
         window = str(row["window"])
         explanation = (f"Model {MODEL_VERSION} (riscos competitius a {HORIZON}m). "
                        f"P(PEG primer)={p_peg:.2f}, P(VNI abans que PEG)={float(row['p_niv_before_peg']):.2f}. "
