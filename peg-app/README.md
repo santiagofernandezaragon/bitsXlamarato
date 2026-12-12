@@ -10,9 +10,23 @@ cp .env.example .env        # i canvia la contrasenya
 docker compose up --build
 ```
 
-- Frontend: http://localhost:5173 (pàgina que crida `/api/health` i mostra la resposta)
+- Frontend: http://localhost:5173
 - Backend: http://localhost:8000/health
 - API docs: http://localhost:8000/docs
+
+### Dades de demo
+
+La base de dades comença buida, sense cap usuari. Amb l'app engegada, en un altre terminal:
+
+```bash
+docker compose exec backend python -m app.seed_demo
+```
+
+Crea tres usuaris (la contrasenya és el mateix nom: `admin`, `metge`, `pacient`) i dos pacients
+**ficticis** amb tres visites i les seves prediccions: `DEMO-BULBAR` (risc de PEG alt) i
+`DEMO-ESTABLE`. L'usuari `pacient` veu la fitxa de `DEMO-BULBAR`. Es pot repetir: el que ja
+existeix no es toca. Per començar de zero (**esborra tota la base de dades**):
+`docker compose down -v`. No ho facis servir amb pacients reals: les contrasenyes són públiques.
 
 ## Estructura
 
@@ -34,8 +48,7 @@ explicació, contribucions) · 3.3 gràfics (corba de risc, evolució, contribuc
 
 Pendent (MVP+): registre d'auditoria (punt 10), consentiment GDPR explícit (punt 10),
 HTTPS en desplegament (punt 10), gràfic "predicció vs realitat" amb outcome real (3.3),
-mapa de confiança per subgrups (3.3), providers rest/artifact/queue (5.4), PWA (9),
-seed de dades de demo (punt "Consells d'ús").
+mapa de confiança per subgrups (3.3), providers rest/artifact/queue (5.4), PWA (9).
 
 
 ## Model real: quines dades necessita (provider `artifact`)
