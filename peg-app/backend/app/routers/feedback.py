@@ -30,6 +30,8 @@ def create_feedback(prediction_id: int, body: FeedbackRequest,
 @router.get("/feedback")
 def list_feedback(reviewed: bool = False, user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
+    if user.role not in ("doctor", "admin"):   # el feedback parla de prediccions (punt 4)
+        raise HTTPException(status_code=403, detail="els pacients no accedeixen al feedback")
     q = db.query(Feedback).filter(Feedback.reviewed == reviewed)
     if user.role == "doctor":
         q = q.filter(Feedback.doctor_id == user.id)
@@ -43,6 +45,8 @@ def list_feedback(reviewed: bool = False, user: User = Depends(get_current_user)
 @router.patch("/feedback/{feedback_id}")
 def mark_reviewed(feedback_id: int, user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
+    if user.role not in ("doctor", "admin"):   # el feedback parla de prediccions (punt 4)
+        raise HTTPException(status_code=403, detail="els pacients no accedeixen al feedback")
     fb = db.get(Feedback, feedback_id)
     if fb is None:
         raise HTTPException(status_code=404, detail="feedback no trobat")

@@ -23,5 +23,7 @@ async def create_entry(patient_id: int, body: EntryRequest,
     db.add(entry)
     db.commit()
     resp, stale, error = await predict_for_new_data(p, db, "patient_entry", body.date)
+    if user.role == "patient":   # PRIVACITAT (punt 4): es prediu i es desa, però el pacient no la rep
+        return {"entry_id": entry.id}
     return {"entry_id": entry.id, "prediction": resp, "prediction_stale": stale,
             "prediction_error": error}

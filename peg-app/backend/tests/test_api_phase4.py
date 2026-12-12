@@ -31,9 +31,9 @@ def test_patient_entry_triggers_prediction(client, db):
     h_pat = login(client, "pac1", "patpw")
     r = client.post("/patients/1/entries", json={"date": "2027-02-01", "weight_kg": 70.5},
                     headers=h_pat)
-    assert r.status_code == 201 and r.json()["prediction"]["model_version"] == "mock-v0.1"
+    assert r.status_code == 201
     row = db.query(Prediction).filter(Prediction.patient_id == 1).order_by(Prediction.id.desc()).first()
-    assert row.triggered_by == "patient_entry"
+    assert row.triggered_by == "patient_entry" and row.model_version == "mock-v0.1"
 
 
 def test_patient_cannot_create_visit(client):
