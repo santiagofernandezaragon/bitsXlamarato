@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient, type FeedbackRow } from "../api";
 
-const ERROR_TYPES = ["sobreprediccio", "infraprediccio", "moment_equivocat", "dades_incorrectes"];
-
 export default function FeedbackPanel() {
   const [items, setItems] = useState<FeedbackRow[]>([]);
   const [error, setError] = useState("");
