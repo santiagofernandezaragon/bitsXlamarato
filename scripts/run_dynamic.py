@@ -4,11 +4,11 @@
     python scripts/run_dynamic.py --synthetic          # proves sense dades reals
     python scripts/run_dynamic.py                      # dades netejades a data/proact_processed/
     python scripts/run_dynamic.py --processed DIR      # dades netejades d'una altra carpeta -> font proact_clean
-    python scripts/run_dynamic.py --horizons 6 12 --competing-horizon 12
+    python scripts/run_dynamic.py --horizons 6 12 --competing-horizons 6 12
 
 Sortides a reports/<font>/ (<font> = proact, proact_clean amb --processed, o synthetic):
     dynamic_<fita>_<H>m/   AUC per nº de visita, calibratge, trajectòries de risc de pacients
-    competing/             CIF Aalen-Johansen (total, bulbar, espinal) i probabilitats per pacient
+    competing_<H>m/        CIF Aalen-Johansen (total, bulbar, espinal) i probabilitats per pacient
 Models a models/<font>/ (dynamic_*.joblib, competing_*.joblib) per a l'app.
 Historial: una línia per execució a reports/<font>/history.jsonl (--label "text"); vegeu compare_runs.py.
 """
@@ -32,7 +32,8 @@ def main() -> None:
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
-    ap.add_argument("--competing-horizon", type=float, default=12)
+    ap.add_argument("--competing-horizons", "--competing-horizon", dest="competing_horizons",
+                    nargs="+", type=float, default=[6, 12])
     ap.add_argument("--impute-all", action=argparse.BooleanOptionalAction, default=True,
                     help="l'XGBoost també rep les dades imputades amb la mediana de cada fold, sense NaN "
                          "(per defecte sí; --no-impute-all per comparar)")
@@ -76,18 +77,21 @@ def main() -> None:
     fe = competing.first_event_frame(v)
     _, table = competing.cumulative_incidence(fe)
     print(table.round(3).to_string(index=False))
-    try:
-        cres = competing.run_dynamic(v, args.competing_horizon, impute_all=impute_all)
-        run["results"] += history.competing_rows(cres)
-        for k, m in cres.metrics.items():
-            extra = f"  AUC VNI-abans-que-PEG={m['auc_niv_before_peg']:.3f}" if "auc_niv_before_peg" in m else ""
-            per = ", ".join(f"{c}: {a:.3f}" for c, a in m["auc_per_class"].items())
-            print(f"  {k}: AUC macro={m['auc_macro_ovr']:.3f} ({per}){extra}")
-        print(f"  classes: {cres.class_counts}")
-    except ValueError as e:
-        print(f"  model multiclasse: {e}")
-        cres = None
-    print(f"  -> {competing.save_report(fe, cres, reports, models, examples)}")
+    for h in args.competing_horizons:
+        print(f"  --- model multiclasse a {h:g} mesos")
+        try:
+            cres = competing.run_dynamic(v, h, impute_all=impute_all)
+            run["results"] += history.competing_rows(cres)
+            for k, m in cres.metrics.items():
+                extra = f"  AUC VNI-abans-que-PEG={m['auc_niv_before_peg']:.3f}" if "auc_niv_before_peg" in m else ""
+                per = ", ".join(f"{c}: {a:.3f}" for c, a in m["auc_per_class"].items())
+                print(f"  {k}: AUC macro={m['auc_macro_ovr']:.3f} ({per}){extra}")
+            print(f"  classes: {cres.class_counts}  risc mitjà: "
+                  + ", ".join(f"{c}={x:.3f}" for c, x in cres.base_risk.items()))
+        except ValueError as e:
+            print(f"  model multiclasse: {e}")
+            cres = None
+        print(f"  -> {competing.save_report(fe, cres, reports, models, examples)}")
     print(f"\nHistorial -> {history.append(run, reports)}")
 
 

@@ -104,7 +104,8 @@ s'avisa al grup abans de fer merge.
 
 ```python
 # src/ela/api.py
-def predict_patient(visits: pd.DataFrame, horizon: float = 12) -> pd.DataFrame:
+def predict_patient(visits: pd.DataFrame, horizon: float = 6) -> pd.DataFrame:
+    # Per defecte 6 mesos (abans 12): discrimina millor fora de mostra. horizon=12 segueix disponible.
     """visits: les visites d'UN pacient (Contracte A).
     Retorna una fila per visita amb:
       months_from_onset,

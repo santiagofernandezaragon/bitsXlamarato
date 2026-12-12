@@ -40,6 +40,11 @@ P_EVENT_SOON = 0.30
 
 WINDOW_LABELS = ("oberta", "tancant-se", "risc elevat")
 
+# Horitzó per defecte: 6 mesos. Fora de mostra discrimina millor que 12 (AUC macro 0,82 vs 0,76;
+# "PEG primer" 0,86 vs 0,82; "VNI primer" 0,77 vs 0,72), amb el mateix calibratge, i fa servir
+# més pacients (no cal seguiment de 12 mesos). El model de 12 mesos continua disponible.
+DEFAULT_HORIZON = 6
+
 
 @lru_cache(maxsize=8)
 def _load(path: str) -> dict:
@@ -47,7 +52,7 @@ def _load(path: str) -> dict:
     return joblib.load(path)
 
 
-def find_model(horizon: float = 12, source: str | None = None) -> Path | None:
+def find_model(horizon: float = DEFAULT_HORIZON, source: str | None = None) -> Path | None:
     """Model desat per a l'horitzó; prioritza dades reals (proact_clean, proact) sobre sintètiques."""
     for src in ([source] if source else ["proact_clean", "proact", "synthetic"]):
         p = MODELS / src / f"competing_{int(horizon)}m.joblib"
@@ -71,14 +76,17 @@ def window(p_niv_before_peg: float, p_niv: float, p_peg: float, fvc_pct: float =
     - risc elevat : FVC < 50 %, o la VNI és alta dins l'horitzó I arribaria abans que la PEG.
                     Si es vol gastrostomia, convé avançar-la ja (guia EAN: amb insuficiència
                     respiratòria establerta, primer la VNI i el procediment és més arriscat).
-    - tancant-se  : la respiració probablement arriba abans, o el risc de PEG o de VNI és alt.
-    - oberta      : no hi ha senyals d'urgència; seguir revisant a cada visita.
+    - tancant-se  : el risc de PEG o de VNI és alt.
+    - oberta      : cap risc alt; seguir revisant a cada visita.
+    "La VNI arriba abans" NOMÉS compta si el risc de VNI també és alt: a PRO-ACT la VNI sol arribar
+    primer (83 % de les visites), i sola posava gairebé tothom en ambre. Validat amb prediccions
+    fora de mostra (6 m): verd 74 % (4,6 % PEG primer), ambre 12 % (43 %), vermell 14 % (47 % VNI primer).
     """
     niv_high, peg_high = thresholds(base_risk)
     if (not np.isnan(fvc_pct) and fvc_pct < FVC_NIV_THRESHOLD) or (
             p_niv >= niv_high and p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH):
         return WINDOW_LABELS[2]
-    if p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH or p_niv >= niv_high or p_peg >= peg_high:
+    if p_niv >= niv_high or p_peg >= peg_high:
         return WINDOW_LABELS[1]
     return WINDOW_LABELS[0]
 
@@ -108,7 +116,7 @@ def _stub(vp: pd.DataFrame) -> pd.DataFrame:
                          "p_none": [0.6] * n, "top_features": [[] for _ in range(n)]})
 
 
-def predict_patient(visits: pd.DataFrame, horizon: float = 12, model_path: str | Path | None = None,
+def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, model_path: str | Path | None = None,
                     model_name: str = "logistic") -> pd.DataFrame:
     """Prediccions a cada visita d'UN pacient. Retorna les columnes de `COLUMNS`.
 

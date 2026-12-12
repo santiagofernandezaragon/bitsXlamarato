@@ -55,7 +55,8 @@ def test_rejects_several_patients(visits, model_path):
 
 def test_window_rules():
     assert api.window(0.2, 0.05, 0.05) == "oberta"
-    assert api.window(0.7, 0.1, 0.05) == "tancant-se"
+    assert api.window(0.7, 0.1, 0.05) == "oberta"       # VNI abans però amb risc baix: no és alarma
+    assert api.window(0.2, 0.1, 0.35) == "tancant-se"   # risc de PEG alt
     assert api.window(0.7, 0.4, 0.1) == "risc elevat"
     assert api.window(0.1, 0.0, 0.0, fvc_pct=45) == "risc elevat"
 
@@ -69,3 +70,10 @@ def test_window_thresholds_relative_to_population_risk():
     assert api.window(0.7, 0.25, 0.05, base_risk=base) == "risc elevat"
     # risc per sota de 2x la mitjana i la PEG arribaria abans -> oberta
     assert api.window(0.3, 0.15, 0.10, base_risk=base) == "oberta"
+
+
+def test_niv_before_peg_alone_is_not_an_alarm():
+    base = {"peg": 0.11, "niv": 0.21}
+    assert api.window(0.9, 0.30, 0.03, base_risk=base) == "oberta"       # VNI primer però risc < 2x
+    assert api.window(0.9, 0.45, 0.03, base_risk=base) == "risc elevat"  # VNI primer i risc >= 2x
+    assert api.window(0.2, 0.10, 0.25, base_risk=base) == "tancant-se"   # PEG >= 2x
