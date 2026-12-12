@@ -33,9 +33,13 @@ def make_models() -> dict:
     return {
         "logistic": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                                   LogisticRegression(max_iter=1000)),
-        "xgboost": XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05,
-                                 subsample=0.8, colsample_bytree=0.8, eval_metric="logloss",
-                                 random_state=RANDOM_STATE, n_jobs=-1),
+        # Mateixa imputació per mediana que la logística: sense això XGBoost aprèn que "falta el
+        # pes / l'FVC" vol dir PEG, cosa que depèn de l'assaig i no del pacient (interpretacio.txt).
+        "xgboost": make_pipeline(SimpleImputer(strategy="median", keep_empty_features=True),
+                                 XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05,
+                                               subsample=0.8, colsample_bytree=0.8,
+                                               eval_metric="logloss",
+                                               random_state=RANDOM_STATE, n_jobs=-1)),
     }
 
 
@@ -125,7 +129,11 @@ def save_report(res: RiskResult, X_all: pd.DataFrame, out_dir: Path, model_dir: 
     try:
         import shap
         Xs = X_all[res.features]
-        sv = shap.TreeExplainer(res.models["xgboost"]).shap_values(Xs)
+        xgb = res.models["xgboost"]
+        if hasattr(xgb, "steps"):           # pipeline imputador + XGBoost: SHAP sobre les dades imputades
+            Xs = pd.DataFrame(xgb[:-1].transform(Xs), columns=res.features, index=Xs.index)
+            xgb = xgb[-1]
+        sv = shap.TreeExplainer(xgb).shap_values(Xs)
         shap.summary_plot(sv, Xs, show=False)
         plt.tight_layout(); plt.savefig(out / "shap_summary.png", dpi=150); plt.close()
     except Exception as e:  # SHAP no ha de tombar el pipeline

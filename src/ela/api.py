@@ -30,8 +30,13 @@ COLUMNS = ["months_from_onset", "p_peg", "p_niv", "p_death", "p_none", "p_niv_be
 # Llindars PROVISIONALS del semàfor: cal acordar-los amb l'equip clínic (IDIBELL).
 FVC_NIV_THRESHOLD = 50.0        # FVC % predit: criteri clàssic d'inici de VNI
 P_NIV_BEFORE_PEG_HIGH = 0.5     # la respiració probablement arriba abans que la nutrició
-P_NIV_HIGH = 0.30               # risc alt de complir criteris de VNI dins l'horitzó
-P_EVENT_SOON = 0.30             # risc alt de PEG o VNI dins l'horitzó
+# "Risc alt" és RELATIU al risc mitjà de la població a l'horitzó (desat amb el model com a
+# `base_risk`): PEG primer en 6 mesos és ~8 % i VNI primer ~11 %, així que un llindar absolut
+# de 0,30 no el passava quasi ningú (interpretacio.txt, punt 4).
+RISK_RATIO_HIGH = 2.0           # >= 2 vegades el risc mitjà de la població
+# Només si el model desat no porta `base_risk` (models antics): llindars absoluts d'abans
+P_NIV_HIGH = 0.30
+P_EVENT_SOON = 0.30
 
 WINDOW_LABELS = ("oberta", "tancant-se", "risc elevat")
 
@@ -51,19 +56,29 @@ def find_model(horizon: float = 12, source: str | None = None) -> Path | None:
     return None
 
 
-def window(p_niv_before_peg: float, p_niv: float, p_peg: float, fvc_pct: float = np.nan) -> str:
+def thresholds(base_risk: dict | None = None) -> tuple[float, float]:
+    """(llindar de VNI alta, llindar de PEG alta) a partir del risc mitjà de la població."""
+    if base_risk and base_risk.get("niv") and base_risk.get("peg"):
+        return RISK_RATIO_HIGH * base_risk["niv"], RISK_RATIO_HIGH * base_risk["peg"]
+    return P_NIV_HIGH, P_EVENT_SOON
+
+
+def window(p_niv_before_peg: float, p_niv: float, p_peg: float, fvc_pct: float = np.nan,
+           base_risk: dict | None = None) -> str:
     """Semàfor de la finestra de gastrostomia (regla provisional, vegeu els llindars a dalt).
 
-    - risc elevat : FVC < 50 %, o la VNI és probable dins l'horitzó I arribaria abans que la PEG.
+    "Alt" vol dir >= RISK_RATIO_HIGH vegades el risc mitjà de la població (`base_risk`).
+    - risc elevat : FVC < 50 %, o la VNI és alta dins l'horitzó I arribaria abans que la PEG.
                     Si es vol gastrostomia, convé avançar-la ja (guia EAN: amb insuficiència
                     respiratòria establerta, primer la VNI i el procediment és més arriscat).
-    - tancant-se  : la respiració probablement arriba abans, o hi ha risc alt de PEG o VNI aviat.
+    - tancant-se  : la respiració probablement arriba abans, o el risc de PEG o de VNI és alt.
     - oberta      : no hi ha senyals d'urgència; seguir revisant a cada visita.
     """
+    niv_high, peg_high = thresholds(base_risk)
     if (not np.isnan(fvc_pct) and fvc_pct < FVC_NIV_THRESHOLD) or (
-            p_niv >= P_NIV_HIGH and p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH):
+            p_niv >= niv_high and p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH):
         return WINDOW_LABELS[2]
-    if p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH or max(p_niv, p_peg) >= P_EVENT_SOON:
+    if p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH or p_niv >= niv_high or p_peg >= peg_high:
         return WINDOW_LABELS[1]
     return WINDOW_LABELS[0]
 
@@ -110,6 +125,7 @@ def predict_patient(visits: pd.DataFrame, horizon: float = 12, model_path: str |
     vp = visits.sort_values(T).reset_index(drop=True)
 
     path = Path(model_path) if model_path else find_model(horizon)
+    base_risk = None
     if path is None:
         warnings.warn("No hi ha model desat: valors PROVISIONALS. "
                       "Executa `python scripts/run_dynamic.py --synthetic`.")
@@ -117,6 +133,7 @@ def predict_patient(visits: pd.DataFrame, horizon: float = 12, model_path: str |
     else:
         bundle = _load(str(path))
         model, classes, feats = bundle["models"][model_name], bundle["classes"], bundle["features"]
+        base_risk = bundle.get("base_risk")
         X = vp.reindex(columns=feats).astype(float)
         P = model.predict_proba(X)
         P = P / P.sum(axis=1, keepdims=True)
@@ -133,7 +150,7 @@ def predict_patient(visits: pd.DataFrame, horizon: float = 12, model_path: str |
     denom = out["p_niv"] + out["p_peg"]
     out["p_niv_before_peg"] = (out["p_niv"] / denom).where(denom > 0, 0.5)
     fvc = vp["fvc_pct"] if "fvc_pct" in vp else pd.Series(np.nan, index=vp.index)
-    out["window"] = [window(a, b, c, f) for a, b, c, f in
+    out["window"] = [window(a, b, c, f, base_risk) for a, b, c, f in
                      zip(out["p_niv_before_peg"], out["p_niv"], out["p_peg"], fvc.astype(float))]
     had_event = (peg_condition(vp).fillna(False).astype(bool)
                  | niv_condition(vp).fillna(False).astype(bool)).cummax()

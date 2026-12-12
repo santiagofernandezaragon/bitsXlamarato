@@ -58,3 +58,14 @@ def test_window_rules():
     assert api.window(0.7, 0.1, 0.05) == "tancant-se"
     assert api.window(0.7, 0.4, 0.1) == "risc elevat"
     assert api.window(0.1, 0.0, 0.0, fvc_pct=45) == "risc elevat"
+
+
+def test_window_thresholds_relative_to_population_risk():
+    base = {"peg": 0.076, "niv": 0.11}          # risc mitjà a 6 mesos (PRO-ACT)
+    # 0,20 de PEG no passa el llindar absolut antic (0,30) però és > 2x el risc mitjà
+    assert api.window(0.3, 0.05, 0.20) == "oberta"
+    assert api.window(0.3, 0.05, 0.20, base_risk=base) == "tancant-se"
+    # VNI 0,25 (> 2 x 0,11) i arribaria abans que la PEG -> risc elevat
+    assert api.window(0.7, 0.25, 0.05, base_risk=base) == "risc elevat"
+    # risc per sota de 2x la mitjana i la PEG arribaria abans -> oberta
+    assert api.window(0.3, 0.15, 0.10, base_risk=base) == "oberta"

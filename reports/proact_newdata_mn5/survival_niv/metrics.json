@@ -1,0 +1,32 @@
+{
+  "event": "niv",
+  "n": 5197,
+  "n_events": 1432,
+  "c_index_cv": 0.7327034165328113,
+  "c_index_folds": [
+    0.7289525539497655,
+    0.7379401340741135,
+    0.7215918529024674,
+    0.7302833543143621,
+    0.7447491874233483
+  ],
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "diagnostic_delay_months",
+    "bulbar_subscore",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "q10_dyspnea",
+    "q11_orthopnea",
+    "delta_fs_wo_niv",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "median_months_bulbar": 16.162943495400786,
+  "median_months_espinal": 19.086727989487514,
+  "logrank_p": 0.00012392165776878397
+}
