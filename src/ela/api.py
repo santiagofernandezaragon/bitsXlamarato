@@ -1,0 +1,142 @@
+"""API de predicció per a l'app (Contracte B de PLA_EQUIP.md).
+
+Una sola funció, `predict_patient`, que l'app crida amb les visites d'UN pacient i que retorna,
+a cada visita, la probabilitat de quin desenllaç arriba primer en H mesos (PEG, VNI o mort),
+P(VNI abans que PEG), el semàfor de la finestra de gastrostomia i les variables que més pesen.
+
+Fa servir el model multiclasse de riscos competitius (`competing.py`) desat per
+`scripts/run_dynamic.py` a `models/<font>/competing_<H>m.joblib`. Si no hi ha cap model desat,
+retorna valors provisionals amb `is_stub=True`, perquè l'app es pugui construir igualment.
+
+Entrada: visites ja preparades amb `features.prepare_visits` (Contracte A). Les visites
+posteriors a la primera PEG o VNI no tenen sentit per a aquesta pregunta i es marquen.
+"""
+from __future__ import annotations
+
+import warnings
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .config import MODELS
+from .features import niv_condition, peg_condition
+
+T = "months_from_onset"
+COLUMNS = ["months_from_onset", "p_peg", "p_niv", "p_death", "p_none", "p_niv_before_peg",
+           "window", "top_features", "after_event", "is_stub"]
+
+# Llindars PROVISIONALS del semàfor: cal acordar-los amb l'equip clínic (IDIBELL).
+FVC_NIV_THRESHOLD = 50.0        # FVC % predit: criteri clàssic d'inici de VNI
+P_NIV_BEFORE_PEG_HIGH = 0.5     # la respiració probablement arriba abans que la nutrició
+P_NIV_HIGH = 0.30               # risc alt de complir criteris de VNI dins l'horitzó
+P_EVENT_SOON = 0.30             # risc alt de PEG o VNI dins l'horitzó
+
+WINDOW_LABELS = ("oberta", "tancant-se", "risc elevat")
+
+
+@lru_cache(maxsize=8)
+def _load(path: str) -> dict:
+    import joblib
+    return joblib.load(path)
+
+
+def find_model(horizon: float = 12, source: str | None = None) -> Path | None:
+    """Model desat per a l'horitzó; prioritza dades reals (proact) sobre sintètiques."""
+    for src in ([source] if source else ["proact", "synthetic"]):
+        p = MODELS / src / f"competing_{int(horizon)}m.joblib"
+        if p.exists():
+            return p
+    return None
+
+
+def window(p_niv_before_peg: float, p_niv: float, p_peg: float, fvc_pct: float = np.nan) -> str:
+    """Semàfor de la finestra de gastrostomia (regla provisional, vegeu els llindars a dalt).
+
+    - risc elevat : FVC < 50 %, o la VNI és probable dins l'horitzó I arribaria abans que la PEG.
+                    Si es vol gastrostomia, convé avançar-la ja (guia EAN: amb insuficiència
+                    respiratòria establerta, primer la VNI i el procediment és més arriscat).
+    - tancant-se  : la respiració probablement arriba abans, o hi ha risc alt de PEG o VNI aviat.
+    - oberta      : no hi ha senyals d'urgència; seguir revisant a cada visita.
+    """
+    if (not np.isnan(fvc_pct) and fvc_pct < FVC_NIV_THRESHOLD) or (
+            p_niv >= P_NIV_HIGH and p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH):
+        return WINDOW_LABELS[2]
+    if p_niv_before_peg >= P_NIV_BEFORE_PEG_HIGH or max(p_niv, p_peg) >= P_EVENT_SOON:
+        return WINDOW_LABELS[1]
+    return WINDOW_LABELS[0]
+
+
+def _top_features_logistic(pipe, classes: list, features: list[str], X: pd.DataFrame,
+                           k: int = 3) -> list[list[str]]:
+    """Variables que més empenyen cap a 'VNI primer' vs 'PEG primer' a cada fila.
+
+    Contribució = (coef_VNI - coef_PEG) * valor estandarditzat. El signe diu cap a on empeny.
+    """
+    if not ({1, 2} <= set(classes) and hasattr(pipe, "steps")):
+        return [[] for _ in range(len(X))]
+    imp, sc, lr = pipe.steps[0][1], pipe.steps[1][1], pipe.steps[-1][1]
+    Z = sc.transform(imp.transform(X))
+    beta = lr.coef_[classes.index(2)] - lr.coef_[classes.index(1)]
+    contrib = Z * beta
+    out = []
+    for row in contrib:
+        idx = np.argsort(-np.abs(row))[:k]
+        out.append([f"{features[i]} ({'→VNI' if row[i] > 0 else '→PEG'})" for i in idx])
+    return out
+
+
+def _stub(vp: pd.DataFrame) -> pd.DataFrame:
+    n = len(vp)
+    return pd.DataFrame({"p_peg": [0.2] * n, "p_niv": [0.15] * n, "p_death": [0.05] * n,
+                         "p_none": [0.6] * n, "top_features": [[] for _ in range(n)]})
+
+
+def predict_patient(visits: pd.DataFrame, horizon: float = 12, model_path: str | Path | None = None,
+                    model_name: str = "logistic") -> pd.DataFrame:
+    """Prediccions a cada visita d'UN pacient. Retorna les columnes de `COLUMNS`.
+
+    p_peg, p_niv, p_death : probabilitat que aquest desenllaç sigui el PRIMER dins `horizon` mesos
+    p_none                : cap dels tres dins l'horitzó
+    p_niv_before_peg      : p_niv / (p_niv + p_peg), "la respiració arriba abans?"
+    window                : 'oberta' | 'tancant-se' | 'risc elevat'
+    top_features          : 3 variables que més pesen en P(VNI abans que PEG) (model logístic)
+    after_event           : True si la visita és posterior a la primera PEG o VNI detectada
+    is_stub               : True si no hi havia model desat i els valors són provisionals
+    """
+    if visits["subject_id"].nunique() > 1:
+        raise ValueError("predict_patient espera les visites d'un sol pacient")
+    vp = visits.sort_values(T).reset_index(drop=True)
+
+    path = Path(model_path) if model_path else find_model(horizon)
+    if path is None:
+        warnings.warn("No hi ha model desat: valors PROVISIONALS. "
+                      "Executa `python scripts/run_dynamic.py --synthetic`.")
+        out, stub = _stub(vp), True
+    else:
+        bundle = _load(str(path))
+        model, classes, feats = bundle["models"][model_name], bundle["classes"], bundle["features"]
+        X = vp.reindex(columns=feats).astype(float)
+        P = model.predict_proba(X)
+        P = P / P.sum(axis=1, keepdims=True)
+        col = {c: P[:, i] for i, c in enumerate(classes)}
+        zero = np.zeros(len(vp))
+        both = col.get(4, zero) / 2      # 'PEG i VNI a la mateixa visita': ordre desconegut, meitat i meitat
+        out = pd.DataFrame({"p_peg": col.get(1, zero) + both, "p_niv": col.get(2, zero) + both,
+                            "p_death": col.get(3, zero), "p_none": col.get(0, zero)})
+        out["top_features"] = (_top_features_logistic(model, classes, feats, X)
+                               if model_name == "logistic" else [[] for _ in range(len(vp))])
+        stub = False
+
+    out.insert(0, T, vp[T].values)
+    denom = out["p_niv"] + out["p_peg"]
+    out["p_niv_before_peg"] = (out["p_niv"] / denom).where(denom > 0, 0.5)
+    fvc = vp["fvc_pct"] if "fvc_pct" in vp else pd.Series(np.nan, index=vp.index)
+    out["window"] = [window(a, b, c, f) for a, b, c, f in
+                     zip(out["p_niv_before_peg"], out["p_niv"], out["p_peg"], fvc.astype(float))]
+    had_event = (peg_condition(vp).fillna(False).astype(bool)
+                 | niv_condition(vp).fillna(False).astype(bool)).cummax()
+    out["after_event"] = had_event.values
+    out["is_stub"] = stub
+    return out[COLUMNS]
