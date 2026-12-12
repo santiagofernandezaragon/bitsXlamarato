@@ -6,3 +6,9 @@ pytest
 httpx
 PyJWT
 bcrypt
+# provider d'artefacte (model models/proact/competing_6m.joblib via src/ela/api.py)
+pandas
+numpy
+joblib
+scikit-learn==1.9.1
+xgboost

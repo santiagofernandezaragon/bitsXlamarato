@@ -1,9 +1,13 @@
 import os
+import sys
 import tempfile
+from pathlib import Path
 
 # BD temporal abans d'importar l'app
 os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkstemp(suffix='.db')[1]}"
 os.environ.setdefault("JWT_SECRET", "test-secret")
+# el paquet `ela` viu a src/ del repo (pare de peg-app)
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src"))
 
 import pytest
 from fastapi.testclient import TestClient

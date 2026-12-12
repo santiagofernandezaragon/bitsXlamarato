@@ -14,9 +14,13 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ..                      # arrel del repo: necessita src/ela i models/
+      dockerfile: peg-app/backend/Dockerfile
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pegals}:${POSTGRES_PASSWORD:-pegals}@db:5432/${POSTGRES_DB:-pegals}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-artifact}
+      MODEL_ARTIFACT_PATH: /code/models/proact/competing_6m.joblib
     depends_on:
       db:
         condition: service_healthy
