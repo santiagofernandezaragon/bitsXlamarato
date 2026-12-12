@@ -12,7 +12,9 @@ DATA_DICTIONARY = {
         ("sex", "M/F normalitzat"),
         ("ethnicity", "ètnia (raw)"),
         ("race", "raça (flag race_* -> categoria)"),
-        ("site_of_onset", "Bulbar/Limb/Limb+Bulbar/Spinal/Other"),
+        ("site_of_onset", "Bulbar/Limb/Limb+Bulbar/Spinal/Other (també via flags i, si no hi ha cap dada explícita, via Location; buit si no consta o es contradiu)"),
+        ("site_of_onset_source", "explicit (columna o flags) / location (deduït de Location); NA si no hi ha lloc d'inici"),
+        ("site_of_onset_filled", "site_of_onset amb 'Unknown' als que falten"),
         ("onset_delta", "dies des del dia 0 fins a l'inici de símptomes (negatiu)"),
         ("diagnosis_delta", "dies fins al diagnòstic; fora de [-3650,730] -> NA"),
         ("delay_diagnosis_days", "diagnosis_delta - onset_delta"),
@@ -92,6 +94,7 @@ def write_readme(out_dir: Path, data: dict, stats: dict) -> None:
     lines += ["## Cobertura de features clau (>50% exigida)", ""]
     for c, v in stats["coverage"].items():
         lines.append(f"- `{c}`: {v:.1%}")
+    lines += ["", f"Origen del lloc d'inici (pacients amb ALSFRS): {stats['site_source']}"]
     lines += ["", "## Fitxers / registres descartats i motiu", ""]
     for f, why in DISCARDED:
         lines.append(f"- **{f}**: {why}")

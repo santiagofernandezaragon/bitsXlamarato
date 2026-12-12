@@ -5,6 +5,7 @@ import pytest
 
 from cleaning.build import _attach_previous, build_visits_long, write_all
 from cleaning.outcome import all_subject_ids, build_outcome, gastrostomy_events
+from cleaning.parsers import parse_alshistory, site_from_location
 from cleaning.validate import validate
 from ela.synthetic import cleaning_tables
 
@@ -84,3 +85,28 @@ def test_write_all_and_validate(tmp_path, monkeypatch):
     data["visits"].loc[data["visits"]["fvc_pct_days"].first_valid_index(), "fvc_pct_days"] = 10_000
     with pytest.raises(SystemExit, match="posteriors"):
         validate(data)
+
+
+def test_site_of_onset_falls_back_to_location(tmp_path):
+    rows = [(1, None, "HAND", "Weakness"), (1, "Onset: Bulbar", None, None),    # mana la dada explícita
+            (2, None, "UPPER_LIMB", None), (2, None, "Legs", None),             # coincideixen: no bulbar
+            (3, None, "Mouth", None), (3, None, "Left arm", None),              # es contradiuen: buit
+            (4, None, None, "Speech"),                                          # el símptoma no compta
+            (5, None, "BULBAR", None)]
+    f = tmp_path / "h.csv"
+    pd.DataFrame(rows, columns=["subject_id", "Site_of_Onset", "Location", "Symptom"]).assign(
+        Onset_Delta=-500, Diagnosis_Delta=-100, Disease_Duration=None).to_csv(f, index=False)
+    h = parse_alshistory(f).set_index("subject_id")
+    assert h["site_of_onset"].fillna("-").tolist() == ["Bulbar", "Limb", "-", "-", "Bulbar"]
+    assert h["site_of_onset_source"].fillna("-").tolist() == ["explicit", "location", "-", "-", "location"]
+    # Sense cap localització (o sense la columna) també funciona
+    pd.read_csv(f).assign(Location=None).to_csv(f, index=False)
+    assert parse_alshistory(f)["site_of_onset"].notna().sum() == 1
+    pd.read_csv(f).drop(columns="Location").to_csv(f, index=False)
+    assert parse_alshistory(f)["site_of_onset"].notna().sum() == 1
+
+
+@pytest.mark.parametrize("text, site", [("Upper extremities", "Limb"), ("Limb and bulbar", "Limb+Bulbar"),
+                                        ("Trunk", "Spinal"), ("Pharmacy", None), ("Unknown", None), (None, None)])
+def test_site_from_location(text, site):
+    assert site_from_location(text) == site

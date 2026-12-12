@@ -76,6 +76,7 @@ def validate(data: dict[str, pd.DataFrame]) -> dict:
     cov = {}
     for c in ["age", "site_of_onset"]:
         cov[c] = sub[c].notna().sum() / n
+    stats["site_source"] = sub["site_of_onset_source"].fillna("falta").value_counts().to_dict()
     for c in ["q3", "fvc_pct", "weight_kg"]:
         cov[c] = vis.groupby("subject_id")[c].apply(lambda s: s.notna().any()).sum() / n
     stats["coverage"] = cov

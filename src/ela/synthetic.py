@@ -183,6 +183,7 @@ def cleaning_tables(n: int = 300, seed: int = RANDOM_STATE) -> dict[str, pd.Data
     hist = raw["AlsHistory"].rename(columns={"Onset_Delta": "onset_delta", "Diagnosis_Delta": "diagnosis_delta",
                                              "Site_of_Onset": "site_of_onset"})
     hist["site_of_onset"] = hist["site_of_onset"].str.replace("Onset: ", "")
+    hist["site_of_onset_source"] = pd.Series("explicit", index=hist.index).where(hist["site_of_onset"].notna())
     hist["diagnosis_delta"] = hist["diagnosis_delta"].where(hist["subject_id"] % 12 != 0)   # i no hi informa
     hist["delay_diagnosis_days"] = hist["diagnosis_delta"] - hist["onset_delta"]
     hist["disease_duration"] = np.nan

@@ -69,6 +69,45 @@ def parse_demographics(path: Path) -> pd.DataFrame:
     return one_row_per_subject(df[[c for c in keep if c in df.columns]])
 
 
+_BULBAR_RE = re.compile(r"\b(bulbar|mouth|speech|swallow\w*|tongue|jaw)\b")
+_LIMB_RE = re.compile(r"\b(limbs?|arms?|forearms?|legs?|hands?|foot|feet|extremit(y|ies))\b")
+_SPINAL_RE = re.compile(r"\b(trunk|back|spine|axial|neck)\b")
+
+
+def site_from_location(loc) -> str | None:
+    """Lloc d'inici a partir del text de la columna Location d'ALSHISTORY."""
+    if not isinstance(loc, str):
+        return None
+    s = loc.lower().replace("_", " ")
+    if _BULBAR_RE.search(s):
+        return "Limb+Bulbar" if _LIMB_RE.search(s) else "Bulbar"
+    return "Limb" if _LIMB_RE.search(s) else "Spinal" if _SPINAL_RE.search(s) else None
+
+
+def _fill_site_from_location(df: pd.DataFrame) -> pd.DataFrame:
+    """Omple site_of_onset amb Location NOMÉS als pacients sense cap dada explícita (columna o flags).
+
+    ALSHISTORY pot tenir diverses files per pacient. Si les localitzacions es contradiuen (unes bulbars i
+    altres no), no sabem quina va ser la primera i ho deixem buit. La columna Symptom no es fa servir:
+    només permetria reconèixer símptomes bulbars (parla, deglució) i esbiaixaria els buits cap a espinal.
+    """
+    df = df.copy()
+    by_patient = df["subject_id"]
+    explicit = df["site_of_onset"].groupby(by_patient).transform("first")
+    df["site_of_onset"] = explicit
+    df["site_of_onset_source"] = pd.Series("explicit", index=df.index).where(explicit.notna())
+    if "location" not in df.columns:
+        return df
+    loc = df["location"].map(site_from_location)
+    loc = loc.astype(object).where(loc.notna(), None)
+    bulbar = loc.str.contains("Bulbar").astype(float) if loc.notna().any() else pd.Series(np.nan, index=df.index)
+    consistent = bulbar.groupby(by_patient).transform("nunique").eq(1)
+    fill = explicit.isna() & consistent
+    df.loc[fill, "site_of_onset"] = loc.groupby(by_patient).transform("first")[fill]
+    df.loc[fill, "site_of_onset_source"] = "location"
+    return df
+
+
 @register("ALSHISTORY")
 def parse_alshistory(path: Path) -> pd.DataFrame:
     df = clean_subject_id(read_csv(path))
@@ -95,12 +134,13 @@ def parse_alshistory(path: Path) -> pd.DataFrame:
         if flag("site_of_onset_other"): return "Other"
         return None
     df["site_of_onset"] = df.apply(from_flags, axis=1)
+    df = _fill_site_from_location(df)
     df["onset_delta"] = num(df["onset_delta"])
     dg = num(df["diagnosis_delta"])
     df["diagnosis_delta"] = dg.where(dg.between(-3650, 730))  # fora de rang -> NA
     df["delay_diagnosis_days"] = df["diagnosis_delta"] - df["onset_delta"]
     df["disease_duration"] = num(df["disease_duration"])
-    keep = ["subject_id", "site_of_onset", "onset_delta", "diagnosis_delta",
+    keep = ["subject_id", "site_of_onset", "site_of_onset_source", "onset_delta", "diagnosis_delta",
             "delay_diagnosis_days", "disease_duration"]
     return one_row_per_subject(df[keep])
 

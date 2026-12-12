@@ -36,6 +36,8 @@ def main():
     print(f"  ✓ subjectes={stats['n_subjects']} events={stats['events']} prevalents={stats['prevalent']}")
     print("  ✓ cobertura:", {k: f"{v:.0%}" for k, v in stats["coverage"].items()})
 
+    print("  ✓ lloc d'inici, pacients amb ALSFRS (explicit = ja constava; location = recuperat):", stats["site_source"])
+
     write_readme(out, data, stats)
     print(f"✅ Sortides a {out}/: subjects.csv, visits_long.csv, features_subject.csv, "
           f"labs_long.csv, events.csv, neurofilament_long.csv, muscle_long.csv, README.md")
