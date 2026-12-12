@@ -206,7 +206,7 @@ def save_report(fe: pd.DataFrame, res: CompetingResult | None, out_dir: Path,
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    out = Path(out_dir) / "competing"
+    out = Path(out_dir) / (f"competing_{int(res.horizon)}m" if res is not None else "competing")
     out.mkdir(parents=True, exist_ok=True)
     report = {}
 
