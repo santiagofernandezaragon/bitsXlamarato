@@ -1,0 +1,159 @@
+{
+  "Tots": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 706,
+      "CIF 6m": 0.08417987071117064,
+      "CIF 12m": 0.1538855280894977,
+      "CIF 24m": 0.2289491371812812
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 1090,
+      "CIF 6m": 0.11563409741561821,
+      "CIF 12m": 0.23730228279021903,
+      "CIF 24m": 0.3955102668715878
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 276,
+      "CIF 6m": 0.022273880492602337,
+      "CIF 12m": 0.05927361383122671,
+      "CIF 24m": 0.1165247223246084
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 141,
+      "CIF 6m": 0.012859884437450774,
+      "CIF 12m": 0.0304489970203294,
+      "CIF 24m": 0.05006962837238625
+    }
+  ],
+  "Inici bulbar": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 206,
+      "CIF 6m": 0.2365345330957411,
+      "CIF 12m": 0.393782079208943,
+      "CIF 24m": 0.5098021629425665
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 94,
+      "CIF 6m": 0.11138946661724144,
+      "CIF 12m": 0.17212225426763852,
+      "CIF 24m": 0.26010998879428443
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 17,
+      "CIF 6m": 0.009854166410766554,
+      "CIF 12m": 0.028603672600609628,
+      "CIF 24m": 0.0646033207811161
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 28,
+      "CIF 6m": 0.02382520161767007,
+      "CIF 12m": 0.05704341268691407,
+      "CIF 24m": 0.06808621717925051
+    }
+  ],
+  "Inici espinal": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 292,
+      "CIF 6m": 0.0706715092317081,
+      "CIF 12m": 0.12001262659463412,
+      "CIF 24m": 0.1844430968023896
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 566,
+      "CIF 6m": 0.10282572337874803,
+      "CIF 12m": 0.22433166025463175,
+      "CIF 24m": 0.4013031140446424
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 156,
+      "CIF 6m": 0.021653081814682684,
+      "CIF 12m": 0.05835671570006663,
+      "CIF 24m": 0.12580231248161708
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 62,
+      "CIF 6m": 0.00995302117240388,
+      "CIF 12m": 0.024536498556292356,
+      "CIF 24m": 0.043875238823689364
+    }
+  ],
+  "dynamic_model": {
+    "horizon_months": 12,
+    "n_rows": 14985,
+    "n_patients": 3074,
+    "class_counts": {
+      "VNI primer": 5784,
+      "cap": 3604,
+      "PEG primer": 3133,
+      "mort primer": 1705,
+      "PEG i VNI alhora": 759
+    },
+    "features": [
+      "age",
+      "sex_male",
+      "bulbar_onset",
+      "months_from_onset",
+      "alsfrs_wo_both",
+      "q1_speech",
+      "q2_salivation",
+      "fine_motor_wo_q5",
+      "gross_motor_subscore",
+      "q10_dyspnea",
+      "q11_orthopnea",
+      "delta_fs_wo_both",
+      "fvc_pct",
+      "weight_change_pct",
+      "bmi",
+      "visit_idx",
+      "months_since_first_visit",
+      "alsfrs_wo_both_slope",
+      "alsfrs_wo_both_recent",
+      "bulbar_wo_peg_slope",
+      "bulbar_wo_peg_recent",
+      "resp_wo_niv_slope",
+      "resp_wo_niv_recent",
+      "fvc_pct_slope",
+      "fvc_pct_recent",
+      "weight_change_pct_slope",
+      "weight_change_pct_recent"
+    ],
+    "models": {
+      "logistic": {
+        "auc_macro_ovr": 0.7525904378199262,
+        "auc_per_class": {
+          "cap": 0.8476523122391515,
+          "PEG primer": 0.798042330567261,
+          "VNI primer": 0.7173938149124749,
+          "mort primer": 0.7406309843479489,
+          "PEG i VNI alhora": 0.6592327470327947
+        },
+        "log_loss": 1.1716542563822874,
+        "auc_niv_before_peg": 0.8118794309803417
+      },
+      "xgboost": {
+        "auc_macro_ovr": 0.7659541593227536,
+        "auc_per_class": {
+          "cap": 0.8666194636171956,
+          "PEG primer": 0.8243273056277987,
+          "VNI primer": 0.7292556111601917,
+          "mort primer": 0.7425832508921315,
+          "PEG i VNI alhora": 0.6669851653164509
+        },
+        "log_loss": 1.1345423423679428,
+        "auc_niv_before_peg": 0.8331596700275786
+      }
+    }
+  }
+}

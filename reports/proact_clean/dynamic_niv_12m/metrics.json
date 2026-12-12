@@ -1,0 +1,85 @@
+{
+  "event": "niv",
+  "horizon_months": 12,
+  "n_rows": 14445,
+  "n_patients": 2890,
+  "prevalence_patient_weighted": 0.4720120572442152,
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "alsfrs_wo_niv",
+    "bulbar_subscore",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "q10_dyspnea",
+    "q11_orthopnea",
+    "resp_wo_niv",
+    "delta_fs_wo_niv",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi",
+    "visit_idx",
+    "months_since_first_visit",
+    "alsfrs_wo_niv_slope",
+    "alsfrs_wo_niv_recent",
+    "resp_wo_niv_slope",
+    "resp_wo_niv_recent",
+    "fvc_pct_slope",
+    "fvc_pct_recent"
+  ],
+  "models": {
+    "logistic": {
+      "auc": 0.6755070164002351,
+      "auc_lo": 0.6664997015140476,
+      "auc_hi": 0.6848829618555363,
+      "auc_patient_weighted": 0.7384844598855457,
+      "brier": 0.21037140236122637
+    },
+    "xgboost": {
+      "auc": 0.7129443235192725,
+      "auc_lo": 0.7033164574003652,
+      "auc_hi": 0.7216569744193929,
+      "auc_patient_weighted": 0.7786657250712342,
+      "brier": 0.1907380000081342
+    }
+  },
+  "by_visit": [
+    {
+      "visita": "0",
+      "n": 2875,
+      "prevalen\u00e7a": 0.424,
+      "auc_logistic": 0.7054066451871139,
+      "auc_xgboost": 0.7258890038163855
+    },
+    {
+      "visita": "1",
+      "n": 2462,
+      "prevalen\u00e7a": 0.49065800162469536,
+      "auc_logistic": 0.6908990567930965,
+      "auc_xgboost": 0.7164886931356085
+    },
+    {
+      "visita": "2",
+      "n": 2054,
+      "prevalen\u00e7a": 0.5350535540408958,
+      "auc_logistic": 0.6851321286843346,
+      "auc_xgboost": 0.7220062026878314
+    },
+    {
+      "visita": "3",
+      "n": 1641,
+      "prevalen\u00e7a": 0.5740402193784278,
+      "auc_logistic": 0.6559142724365108,
+      "auc_xgboost": 0.693930364579062
+    },
+    {
+      "visita": "4+",
+      "n": 5413,
+      "prevalen\u00e7a": 0.6107518935895068,
+      "auc_logistic": 0.5963714992602367,
+      "auc_xgboost": 0.6740394634196901
+    }
+  ]
+}

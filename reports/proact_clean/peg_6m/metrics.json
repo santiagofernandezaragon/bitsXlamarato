@@ -1,0 +1,37 @@
+{
+  "event": "peg",
+  "horizon_months": 6,
+  "n": 4270,
+  "prevalence": 0.09625292740046838,
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "alsfrs_wo_peg",
+    "q1_speech",
+    "q2_salivation",
+    "bulbar_wo_peg",
+    "fine_motor_wo_q5",
+    "gross_motor_subscore",
+    "respiratory_subscore",
+    "delta_fs_wo_peg",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "models": {
+    "logistic": {
+      "auc": 0.8404614233229869,
+      "auc_lo": 0.8200942249858459,
+      "auc_hi": 0.8592133801684779,
+      "brier": 0.07168496998088442
+    },
+    "xgboost": {
+      "auc": 0.8304377733600916,
+      "auc_lo": 0.8110687791858274,
+      "auc_hi": 0.8505712709355758,
+      "brier": 0.07289512265286595
+    }
+  }
+}

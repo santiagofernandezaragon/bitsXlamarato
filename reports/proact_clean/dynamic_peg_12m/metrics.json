@@ -1,0 +1,87 @@
+{
+  "event": "peg",
+  "horizon_months": 12,
+  "n_rows": 13838,
+  "n_patients": 2741,
+  "prevalence_patient_weighted": 0.3629868239632823,
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "alsfrs_wo_peg",
+    "q1_speech",
+    "q2_salivation",
+    "bulbar_wo_peg",
+    "fine_motor_wo_q5",
+    "gross_motor_subscore",
+    "respiratory_subscore",
+    "delta_fs_wo_peg",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi",
+    "visit_idx",
+    "months_since_first_visit",
+    "alsfrs_wo_peg_slope",
+    "alsfrs_wo_peg_recent",
+    "bulbar_wo_peg_slope",
+    "bulbar_wo_peg_recent",
+    "fvc_pct_slope",
+    "fvc_pct_recent",
+    "weight_change_pct_slope",
+    "weight_change_pct_recent"
+  ],
+  "models": {
+    "logistic": {
+      "auc": 0.8017940467762172,
+      "auc_lo": 0.7937494666099622,
+      "auc_hi": 0.808905205184741,
+      "auc_patient_weighted": 0.8401184175091502,
+      "brier": 0.1570573494814328
+    },
+    "xgboost": {
+      "auc": 0.8224754691543645,
+      "auc_lo": 0.8150252897116482,
+      "auc_hi": 0.8296552690052634,
+      "auc_patient_weighted": 0.8619603644635183,
+      "brier": 0.14375247067985705
+    }
+  },
+  "by_visit": [
+    {
+      "visita": "0",
+      "n": 2723,
+      "prevalen\u00e7a": 0.3165626147631289,
+      "auc_logistic": 0.8211811378010725,
+      "auc_xgboost": 0.8316749595744124
+    },
+    {
+      "visita": "1",
+      "n": 2323,
+      "prevalen\u00e7a": 0.3706414119672837,
+      "auc_logistic": 0.8196081609047476,
+      "auc_xgboost": 0.8284492469704843
+    },
+    {
+      "visita": "2",
+      "n": 1943,
+      "prevalen\u00e7a": 0.4163664436438497,
+      "auc_logistic": 0.8188926167912571,
+      "auc_xgboost": 0.8386047180855586
+    },
+    {
+      "visita": "3",
+      "n": 1549,
+      "prevalen\u00e7a": 0.46675274370561654,
+      "auc_logistic": 0.7994768904115553,
+      "auc_xgboost": 0.8183734707751866
+    },
+    {
+      "visita": "4+",
+      "n": 5300,
+      "prevalen\u00e7a": 0.49924528301886795,
+      "auc_logistic": 0.7576058557057588,
+      "auc_xgboost": 0.7948492299875656
+    }
+  ]
+}
