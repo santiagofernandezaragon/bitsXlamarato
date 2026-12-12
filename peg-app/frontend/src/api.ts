@@ -62,6 +62,8 @@ export const apiClient = {
   createVisit: (id: number, body: VisitBody) =>
     api<{ visit_id: number; prediction: PredictResponse | null; prediction_stale: boolean }>(
       `/patients/${id}/visits`, { method: "POST", body: JSON.stringify(body) }),
+  createEntry: (id: number, body: { date: string; weight_kg: number; fvc_pct?: number; notes?: string }) =>
+    api<{ entry_id: number }>(`/patients/${id}/entries`, { method: "POST", body: JSON.stringify(body) }),
   recalculate: (id: number, sim?: { date?: string; bulbar?: number; fvc_pct?: number; weight_kg?: number }) =>
     api<{ prediction: PredictResponse | null; prediction_stale: boolean; triggered_by: string }>(
       `/patients/${id}/predictions`, { method: "POST", body: sim ? JSON.stringify(sim) : undefined }),

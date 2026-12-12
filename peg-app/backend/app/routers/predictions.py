@@ -17,6 +17,8 @@ def list_predictions(patient_id: int, user: User = Depends(get_current_user),
     from ..db_models import Prediction
     if not can_access_patient(user, patient_id, db):
         raise HTTPException(status_code=403, detail="no tens accés a aquest pacient")
+    if user.role == "patient":   # el pacient no veu mai prediccions (punt 4)
+        raise HTTPException(status_code=403, detail="els pacients no accedeixen a prediccions")
     rows = (db.query(Prediction).filter(Prediction.patient_id == patient_id)
             .order_by(Prediction.landmark_date, Prediction.id).all())
     return [{"id": r.id, "landmark_date": r.landmark_date.isoformat(),
@@ -29,6 +31,8 @@ def list_predictions(patient_id: int, user: User = Depends(get_current_user),
 @router.post("/patients/{patient_id}/predictions")
 async def recalculate(patient_id: int, body: RecalculateRequest | None = None,
                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role == "patient":   # recàlcul/simulació: només metge (punt 3.5)
+        raise HTTPException(status_code=403, detail="els pacients no poden recalcular prediccions")
     if not can_access_patient(user, patient_id, db):
         raise HTTPException(status_code=403, detail="no tens accés a aquest pacient")
     p = db.get(Patient, patient_id)

@@ -68,6 +68,16 @@ def patient_summary(patient_id: int, user: User = Depends(get_current_user),
             .order_by(Prediction.id.desc()).first())
     pending = (db.query(Feedback).join(Prediction, Feedback.prediction_id == Prediction.id)
                .filter(Prediction.patient_id == patient_id, Feedback.reviewed.is_(False)).count())
+    # PRIVACITAT (punt 4): el pacient NO veu mai la predicció ni el feedback
+    if user.role == "patient":
+        return {
+            "patient": _patient_out(p),
+            "latest_prediction": None,
+            "latest_prediction_at": None,
+            "n_visits": db.query(Visit).filter(Visit.patient_id == patient_id).count(),
+            "n_entries": db.query(PatientEntry).filter(PatientEntry.patient_id == patient_id).count(),
+            "feedback_pending": 0,
+        }
     return {
         "patient": _patient_out(p),
         "latest_prediction": last.response if last else None,
