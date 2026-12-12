@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 dist/
 .env
+# paquet del provider (app/models), no la carpeta dartefactes arrel
+!backend/app/models/
