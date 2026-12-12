@@ -56,7 +56,7 @@ def build_dataset(visits: pd.DataFrame, event: str, horizon: float,
     features = features if features is not None else features_for(event)
     ev = event_times(visits)
     feats = [c for c in features if c in visits.columns]
-    return landmark_dataset(visits, ev[event], horizon, feats)
+    return landmark_dataset(visits, ev[event], horizon, feats, death_time=ev["death"])
 
 
 def run(visits: pd.DataFrame, event: str = "peg", horizon: float = 6,

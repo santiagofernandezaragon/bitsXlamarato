@@ -13,6 +13,7 @@ Regles:
     Només si la mort és com a molt GRACE_MONTHS després de l'última visita (si no, la fita
     podria haver passat sense que la veiéssim).
   - Desconegut (fora): sense fita ni mort i seguiment < s + H.
+  - Aquestes regles són a `evaluation.horizon_labels`, compartida amb el model estàtic (`risk.py`).
   - Validació i pesos per PACIENT: cada pacient pesa igual encara que tingui moltes visites.
 """
 from __future__ import annotations
@@ -26,8 +27,8 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
-from .evaluation import bootstrap_ci, group_folds
-from .features import GRACE_MONTHS, event_times, features_for
+from .evaluation import bootstrap_ci, group_folds, horizon_labels
+from .features import event_times, features_for
 from .risk import make_models
 
 ID, T = "subject_id", "months_from_onset"
@@ -39,17 +40,10 @@ def dynamic_dataset(v: pd.DataFrame, event: str, horizon: float,
     feats = [c for c in (features or features_for(event, dynamic=True)) if c in v.columns]
     ev = event_times(v)
     d = v[[ID, *feats]].assign(_t=v[T]).join(ev, on=ID)
-    s, te, death = d["_t"], d[event], d["death"]
-
-    already = te.notna() & (te <= s)
-    hit = te.notna() & (te > s) & (te <= s + horizon)
-    died_in_window = (death.notna() & (death > s) & (death <= s + horizon) & ~hit
-                      & ((death <= d["last_visit"] + GRACE_MONTHS) | (event == "death")))
-    followed = d["last_visit"] >= s + horizon
-    keep = ~already & (hit | died_in_window | followed)
+    target, keep = horizon_labels(d["_t"], d[event], d["death"], d["last_visit"], horizon)
 
     out = d.loc[keep, [ID, "_t", *feats]].copy()
-    out["target"] = hit[keep].astype(int)
+    out["target"] = target[keep].astype(int)
     out["weight"] = 1.0 / out.groupby(ID)[ID].transform("size")
     return out.reset_index(drop=True)
 

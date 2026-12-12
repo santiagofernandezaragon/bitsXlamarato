@@ -81,3 +81,24 @@ def test_all_event_features_exist(visits):
     for event, feats in EVENT_FEATURES.items():
         missing = [f for f in feats if f not in visits.columns]
         assert not missing, (event, missing)
+
+
+# ---------------------------------------------------------------- mort com a risc competitiu
+def test_static_dataset_death_as_competing_risk():
+    """Cas fet a mà: visites als mesos 10 i 12, horitzó de 6 mesos (finestra fins al 16)."""
+    import pandas as pd
+    death = {"mor_aviat": 14.0,       # dins la finestra, 2 mesos després de l'última visita
+             "mor_tard": 15.5,        # dins la finestra, però 3,5 mesos després de l'última visita
+             "peg_i_mor": 14.0,       # PEG al mes 12 i mort després
+             "censurat": np.nan}      # sense PEG ni mort, seguiment fins al mes 12
+    v = pd.DataFrame([{"subject_id": sid, "months_from_onset": t, "q3_swallowing": 3,
+                       "gastrostomy": sid == "peg_i_mor" and t == 12.0, "q12_resp_insufficiency": 4,
+                       "died": not np.isnan(dm), "death_months_from_onset": dm, "x": 1}
+                      for sid, dm in death.items() for t in (10.0, 12.0)])
+
+    peg = risk.build_dataset(v, "peg", 6, features=["x"]).set_index("subject_id")["target"]
+    assert peg.to_dict() == {"mor_aviat": 0, "peg_i_mor": 1}
+
+    # Si la fita és la mort, el registre la dona sempre: no s'aplica el marge de l'última visita
+    dead = risk.build_dataset(v, "death", 6, features=["x"]).set_index("subject_id")["target"]
+    assert dead.to_dict() == {"mor_aviat": 1, "mor_tard": 1, "peg_i_mor": 1}

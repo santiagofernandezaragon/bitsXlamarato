@@ -12,6 +12,7 @@ import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
 from .config import RANDOM_STATE
+from .features import GRACE_MONTHS
 
 
 def group_folds(y: pd.Series, groups: pd.Series, n_splits: int = 5):
@@ -20,16 +21,42 @@ def group_folds(y: pd.Series, groups: pd.Series, n_splits: int = 5):
     return list(cv.split(np.zeros(len(y)), y, groups))
 
 
+def horizon_labels(t0: pd.Series, event_time: pd.Series, death_time: pd.Series,
+                   last_seen: pd.Series, horizon_months: float) -> tuple[pd.Series, pd.Series]:
+    """Target a H mesos i files amb target conegut. Regla única dels models estàtic i dinàmic.
+
+    Totes les Series comparteixen índex (una fila per landmark) i són mesos des de l'inici.
+    Retorna (target, keep):
+      target : la fita passa dins (t0, t0 + H].
+      keep   : la fita no havia passat a t0 i el desenllaç és conegut, és a dir:
+               - la fita passa dins la finestra, o
+               - el pacient MOR dins la finestra sense la fita (risc competitiu: target 0), com a
+                 molt GRACE_MONTHS després de l'última visita (si no, la fita podria haver passat
+                 sense que la veiéssim), o
+               - el seguiment arriba a t0 + H.
+    Si la fita és la mort, la segona condició no s'aplica mai: morir dins la finestra ja és target 1.
+    """
+    end = t0 + horizon_months
+    already = event_time <= t0                       # les comparacions amb NaN donen False
+    target = (event_time > t0) & (event_time <= end)
+    died_in_window = ((death_time > t0) & (death_time <= end) & ~target
+                      & (death_time <= last_seen + GRACE_MONTHS))
+    return target, ~already & (target | died_in_window | (last_seen >= end))
+
+
 def landmark_dataset(visits: pd.DataFrame, event_time: pd.Series, horizon_months: float,
                      feature_cols: list[str], id_col: str = "subject_id",
-                     time_col: str = "months_from_onset", landmark: str = "first") -> pd.DataFrame:
+                     time_col: str = "months_from_onset", landmark: str = "first",
+                     death_time: pd.Series | None = None) -> pd.DataFrame:
     """Una fila per pacient: característiques a la visita de referència + target binari.
 
     event_time: Series indexada per subject_id amb el temps (mesos des de l'inici)
                 en què passa la fita (PEG, VNI, mort...). NaN = no observada.
+    death_time: igual, amb el temps de la mort. Cal passar-la per a PEG/VNI: sense ella, qui mor
+                abans de l'horitzó queda exclòs i el risc se sobreestima.
     Target = 1 si la fita passa dins (landmark, landmark + horizon].
-    Exclou pacients que ja tenien la fita a la visita de referència i pacients
-    censurats abans de l'horitzó (no sabem el seu target).
+    Exclou pacients que ja tenien la fita a la visita de referència i pacients amb
+    target desconegut (vegeu `horizon_labels`).
     """
     v = visits.sort_values([id_col, time_col])
     ref = v.groupby(id_col).first() if landmark == "first" else v.groupby(id_col).last()
@@ -37,13 +64,13 @@ def landmark_dataset(visits: pd.DataFrame, event_time: pd.Series, horizon_months
 
     t0 = ref[time_col]
     te = event_time.reindex(ref.index)
-    already = te.notna() & (te <= t0)
-    target = (te > t0) & (te <= t0 + horizon_months)
-    known = target | (last_seen >= t0 + horizon_months)
+    death = (death_time.reindex(ref.index) if death_time is not None
+             else pd.Series(np.nan, index=ref.index))
+    target, keep = horizon_labels(t0, te, death, last_seen, horizon_months)
 
     out = ref[feature_cols].copy()
     out["target"] = target.astype(int)
-    out = out[~already & known]
+    out = out[keep]
     return out.reset_index()
 
 
