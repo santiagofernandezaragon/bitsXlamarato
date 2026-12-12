@@ -2,34 +2,53 @@
 
 export interface HealthResponse { status: string }
 
-export interface Patient {
-  id: number; code: string; age: number | null; sex: string | null;
-  onset_site: string | null; doctor_id: number | null;
+export interface ClinicalDates {
+  onset_date?: string | null; diagnosis_date?: string | null; peg_date?: string | null; niv_date?: string | null;
 }
-export interface ProbPeg6m { value: number; ci_low: number; ci_high: number }
+export interface Patient extends ClinicalDates {
+  id: number; code: string; age: number | null; sex: string | null;
+  onset_site: string | null; height_cm?: number | null; doctor_id: number | null;
+}
+// ci_low/ci_high i el temps estimat són opcionals: el model real no en calcula (no s'inventen)
+export interface ProbPeg6m { value: number; ci_low?: number | null; ci_high?: number | null }
 export interface TimeToPeg { median: number; ci_low: number; ci_high: number }
-export interface FeatureContribution { feature: string; value: number; contribution: string }
+export interface FeatureContribution {
+  feature: string; value: number; contribution: string; label?: string | null; imputed?: boolean;
+}
+export interface CompetingRisks {
+  horizon_months: number; p_peg_first: number; p_niv_first: number; p_death_first: number;
+  p_none: number; p_niv_before_peg: number; base_risk?: Record<string, number> | null;
+}
+export type WindowLabel = "oberta" | "tancant-se" | "risc elevat";
+export interface Window { label: WindowLabel; reasons: string[] }
 export interface PredictResponse {
   prediction_id: string; model_version: string; prob_peg_6m: ProbPeg6m;
-  expected_time_to_peg_months: TimeToPeg; confidence: { level: string; reasons: string[] };
+  expected_time_to_peg_months?: TimeToPeg | null; confidence: { level: string; reasons: string[] };
   feature_contributions: FeatureContribution[]; risk_band: "low" | "medium" | "high";
   explanation: string;
+  competing?: CompetingRisks | null; horizons?: CompetingRisks[]; time_band?: string | null;
+  window?: Window | null; window_contributions?: FeatureContribution[];
+  after_event?: boolean; landmark_visit_date?: string | null;
 }
 export interface Summary {
-  patient: Patient; latest_prediction: PredictResponse | null;
+  patient: Patient; latest_prediction: PredictResponse | null; latest_prediction_db_id: number | null;
   latest_prediction_at: string | null; n_visits: number; n_entries: number; feedback_pending: number;
 }
-export interface ChartPoint { date: string; source: string; bulbar?: number | null; fvc_pct?: number | null; weight_kg?: number | null }
+export interface ChartPoint {
+  date: string; source: string; bulbar?: number | null; respiratory?: number | null;
+  alsfrs_total?: number | null; fvc_pct?: number | null; weight_kg?: number | null;
+}
 export interface PredictionRow {
   id: number; landmark_date: string; model_version: string; triggered_by: string;
   prob_peg_6m: ProbPeg6m | null; expected_time_to_peg_months: TimeToPeg | null; risk_band: string | null;
+  competing?: CompetingRisks | null; window?: Window | null;
 }
 export interface FeedbackRow {
   id: number; prediction_id: number; doctor_id: number; error_type: string; severity: string;
   corrected_value: unknown; reason_text: string | null; created_at: string; reviewed: boolean;
 }
 export interface VisitBody {
-  date: string; bulbar_alsfrs?: number; alsfrs_total?: number; fvc_pct?: number;
+  date: string; alsfrs_items?: Record<string, number>; bulbar_alsfrs?: number; alsfrs_total?: number; fvc_pct?: number;
   weight_kg?: number; symptoms?: Record<string, unknown> | null; notes?: string;
 }
 
@@ -55,8 +74,11 @@ export const apiClient = {
   logout: () => setToken(null),
   me: () => api<{ id: number; username: string; role: string }>("/auth/me"),
   patients: () => api<Patient[]>("/patients"),
-  createPatient: (body: { code: string; age?: number; sex?: string; onset_site?: string; height_cm?: number }) =>
+  createPatient: (body: { code: string; age?: number; sex?: string; onset_site?: string; height_cm?: number } & ClinicalDates) =>
     api<Patient>("/patients", { method: "POST", body: JSON.stringify(body) }),
+  updatePatient: (id: number, body: Partial<Omit<Patient, "id" | "code" | "doctor_id">>) =>
+    api<{ patient: Patient; prediction: PredictResponse | null; prediction_stale: boolean; prediction_error: string | null }>(
+      `/patients/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   createUser: (body: { username: string; password: string; role: string; patient_id?: number }) =>
     api<{ id: number; username: string; role: string }>("/users", { method: "POST", body: JSON.stringify(body) }),
   patient: (id: number) => api<Patient>(`/patients/${id}`),
@@ -64,7 +86,7 @@ export const apiClient = {
   charts: (id: number) => api<{ patient_id: number; series: ChartPoint[] }>(`/patients/${id}/charts`),
   predictions: (id: number) => api<PredictionRow[]>(`/patients/${id}/predictions`),
   createVisit: (id: number, body: VisitBody) =>
-    api<{ visit_id: number; prediction: PredictResponse | null; prediction_stale: boolean }>(
+    api<{ visit_id: number; prediction: PredictResponse | null; prediction_stale: boolean; prediction_error: string | null }>(
       `/patients/${id}/visits`, { method: "POST", body: JSON.stringify(body) }),
   createEntry: (id: number, body: { date: string; weight_kg: number; fvc_pct?: number; notes?: string }) =>
     api<{ entry_id: number }>(`/patients/${id}/entries`, { method: "POST", body: JSON.stringify(body) }),

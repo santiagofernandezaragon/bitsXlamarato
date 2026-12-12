@@ -1,7 +1,9 @@
 """Esquema de la base de dades — punt 6 d'appspecs.md.
 
-patients        id, code (pseudònim), age, sex, onset_site, height_cm, created_at
-visits          id, patient_id, date, author_id (metge), bulbar_alsfrs, alsfrs_total,
+patients        id, code (pseudònim), age, sex, onset_site, height_cm, created_at,
+                onset_date, diagnosis_date, peg_date, niv_date (dates clíniques; opcionals)
+visits          id, patient_id, date, author_id (metge), alsfrs_items (jsonb: els 12 ítems),
+                bulbar_alsfrs, alsfrs_total (calculats dels ítems si hi són),
                 fvc_pct, weight_kg, symptoms (jsonb), notes
 patient_entries id, patient_id, date, weight_kg, fvc_pct (opcional), notes, source='patient'
 predictions     id, patient_id, model_version, landmark_date, payload_enviat (jsonb),
@@ -40,6 +42,12 @@ class Patient(Base):
     sex: Mapped[str | None] = mapped_column(String(8), nullable=True)
     onset_site: Mapped[str | None] = mapped_column(String(32), nullable=True)
     height_cm: Mapped[float | None] = mapped_column(nullable=True)
+    # Dates clíniques: el model necessita el temps des de l'inici de símptomes i el retard
+    # diagnòstic; PEG/VNI fetes diuen a partir de quan la predicció ja no s'aplica.
+    onset_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    diagnosis_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    peg_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    niv_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     doctor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # Fase 3: metge assignat
 
@@ -56,6 +64,7 @@ class Visit(Base):
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"))
     date: Mapped[date]
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))   # metge
+    alsfrs_items: Mapped[dict | None] = mapped_column(JSON, nullable=True)   # {"q1_speech": 3, ...}
     bulbar_alsfrs: Mapped[float | None] = mapped_column(nullable=True)
     alsfrs_total: Mapped[float | None] = mapped_column(nullable=True)
     fvc_pct: Mapped[float | None] = mapped_column(nullable=True)

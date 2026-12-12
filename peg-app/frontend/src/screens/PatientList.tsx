@@ -9,6 +9,10 @@ import DoctorForm from "../components/DoctorForm";
 const BAND_COLOR: Record<string, string> = {
   low: "bg-green-100 text-green-800", medium: "bg-yellow-100 text-yellow-800", high: "bg-red-100 text-red-800",
 };
+// Semàfor de la finestra de gastrostomia (model real); si no n'hi ha (mock), la banda de risc
+const WINDOW_COLOR: Record<string, string> = {
+  oberta: BAND_COLOR.low, "tancant-se": BAND_COLOR.medium, "risc elevat": BAND_COLOR.high,
+};
 
 export default function PatientList() {
   const { role } = useAuth();
@@ -66,11 +70,16 @@ export default function PatientList() {
                   className="bg-white shadow rounded-lg p-4 hover:shadow-md transition block">
               <div className="flex justify-between items-center">
                 <span className="font-semibold">{p.code}</span>
-                {pred && (
+                {pred && (pred.window ? (
+                  <span className={`px-2 py-1 rounded text-sm ${WINDOW_COLOR[pred.window.label] ?? "bg-gray-100"}`}>
+                    {pred.after_event ? "PEG/VNI ja feta" : pred.window.label} · PEG {(pred.prob_peg_6m.value * 100).toFixed(0)}%
+                    {pred.competing && ` · VNI ${(pred.competing.p_niv_first * 100).toFixed(0)}%`}
+                  </span>
+                ) : (
                   <span className={`px-2 py-1 rounded text-sm ${BAND_COLOR[pred.risk_band] ?? "bg-gray-100"}`}>
                     {(pred.prob_peg_6m.value * 100).toFixed(0)}% · {pred.risk_band}
                   </span>
-                )}
+                ))}
               </div>
               <p className="text-sm text-gray-600 mt-1">
                 {p.age ?? "?"} anys · {p.sex ?? "?"} · inici {p.onset_site ?? "?"}

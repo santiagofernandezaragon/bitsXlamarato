@@ -21,7 +21,7 @@ async def create_visit(patient_id: int, body: VisitRequest,
     if p is None:
         raise HTTPException(status_code=404, detail="pacient no trobat")
     visit = Visit(patient_id=patient_id, date=body.date, author_id=user.id,
-                  bulbar_alsfrs=body.bulbar_alsfrs, alsfrs_total=body.alsfrs_total,
+                  alsfrs_items=body.alsfrs_items, bulbar_alsfrs=body.bulbar_alsfrs, alsfrs_total=body.alsfrs_total,
                   fvc_pct=body.fvc_pct, weight_kg=body.weight_kg,
                   symptoms=body.symptoms, notes=body.notes)
     db.add(visit)

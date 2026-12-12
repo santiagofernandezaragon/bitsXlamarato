@@ -18,14 +18,14 @@ def build_request(patient: Patient, db: Session, sim: dict | None = None,
     history: list[HistoryPoint] = []
     for v in db.query(Visit).filter(Visit.patient_id == patient.id).order_by(Visit.date):
         history.append(HistoryPoint(date=v.date, source="visit", bulbar=v.bulbar_alsfrs,
+                                    items=v.alsfrs_items or None, alsfrs_total=v.alsfrs_total,
                                     fvc_pct=v.fvc_pct, weight_kg=v.weight_kg))
     for e in db.query(PatientEntry).filter(PatientEntry.patient_id == patient.id).order_by(PatientEntry.date):
         history.append(HistoryPoint(date=e.date, source="patient", fvc_pct=e.fvc_pct,
                                     weight_kg=e.weight_kg))
-    if sim:   # punt what-if: afegim el valor hipotètic sense desar-lo
-        history.append(HistoryPoint(
-            date=sim.get("date") or landmark or date.today(), source="patient",
-            bulbar=sim.get("bulbar"), fvc_pct=sim.get("fvc_pct"), weight_kg=sim.get("weight_kg")))
+    history.sort(key=lambda h: h.date)
+    if sim:
+        history.append(_simulated_point(history, sim, landmark))
         history.sort(key=lambda h: h.date)
     bmi = None
     if patient.height_cm:
@@ -39,8 +39,29 @@ def build_request(patient: Patient, db: Session, sim: dict | None = None,
         landmark_date=landmark or date.today(),
         history=history,
         baseline=Baseline(age=patient.age, sex=patient.sex, onset_site=patient.onset_site,
-                          bmi_at_baseline=bmi),
+                          bmi_at_baseline=bmi, height_cm=patient.height_cm,
+                          onset_date=patient.onset_date, diagnosis_date=patient.diagnosis_date,
+                          peg_date=patient.peg_date, niv_date=patient.niv_date),
     )
+
+
+def _simulated_point(history: list[HistoryPoint], sim: dict, landmark: date | None) -> HistoryPoint:
+    """Punt what-if. Només FVC/pes: dada del pacient (no és una visita). Si canvia l'ALSFRS-R
+    (bulbar o ítems): visita hipotètica que parteix dels ítems de l'última visita real."""
+    when = sim.get("date") or landmark or max([date.today()] + [h.date for h in history])
+    if sim.get("bulbar") is None and not sim.get("alsfrs_items"):
+        return HistoryPoint(date=when, source="patient", fvc_pct=sim.get("fvc_pct"),
+                            weight_kg=sim.get("weight_kg"))
+    last = next((h for h in reversed(history) if h.source == "visit"), None)
+    items = dict(last.items or {}) if last else {}
+    bulbar = None
+    if sim.get("bulbar") is not None:   # sense ítems bulbars concrets: el provider la reparteix
+        for k in ("q1_speech", "q2_salivation", "q3_swallowing"):
+            items.pop(k, None)
+        bulbar = sim["bulbar"]
+    items.update(sim.get("alsfrs_items") or {})
+    return HistoryPoint(date=when, source="visit", bulbar=bulbar, items=items or None,
+                        fvc_pct=sim.get("fvc_pct"), weight_kg=sim.get("weight_kg"))
 
 
 async def predict_and_save(patient: Patient, db: Session, triggered_by: str,

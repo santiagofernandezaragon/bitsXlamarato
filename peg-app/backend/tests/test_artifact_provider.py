@@ -32,9 +32,12 @@ def test_predict_patient_uses_real_model():
     r = asyncio.run(ArtifactProvider().predict(req()))
     assert isinstance(r, PredictResponse)
     assert r.model_version == "proact-competing-6m"
-    assert 0.0 <= r.prob_peg_6m.ci_low <= r.prob_peg_6m.value <= r.prob_peg_6m.ci_high <= 1.0
+    assert 0.0 <= r.prob_peg_6m.value <= 1.0
+    # el model no calcula interval ni mediana de temps: no se n'inventen
+    assert r.prob_peg_6m.ci_low is None and r.prob_peg_6m.ci_high is None
+    assert r.expected_time_to_peg_months is None
     assert r.risk_band in ("low", "medium", "high")
-    assert "competing" in r.explanation
+    assert r.competing and r.window and r.time_band
     assert r.prediction_id
 
 

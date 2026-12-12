@@ -25,7 +25,7 @@ from .features import niv_condition, peg_condition
 
 T = "months_from_onset"
 COLUMNS = ["months_from_onset", "p_peg", "p_niv", "p_death", "p_none", "p_niv_before_peg",
-           "window", "top_features", "feature_contribs", "after_event", "is_stub"]
+           "window", "top_features", "feature_contribs", "peg_contribs", "after_event", "is_stub"]
 
 # Llindars PROVISIONALS del semàfor: cal acordar-los amb l'equip clínic (IDIBELL).
 FVC_NIV_THRESHOLD = 50.0        # FVC % predit: criteri clàssic d'inici de VNI
@@ -111,25 +111,76 @@ def _top_features_logistic(pipe, classes: list, features: list[str], X: pd.DataF
     return out
 
 
-def _top_features_detail(pipe, classes: list, features: list[str], X: pd.DataFrame,
-                         k: int = 5) -> list[list[dict]]:
-    """Contribucions NUMÈRIQUES per a l'app: [{feature, value, contribution}], ordenades per |contribució|.
+def _contributions(pipe, classes: list, features: list[str], X: pd.DataFrame, towards: int,
+                   against: int, k: int | None = 5) -> list[list[dict]]:
+    """Contribucions NUMÈRIQUES per a l'app: [{feature, value, contribution, imputed}].
 
-    value = valor real (imputat) de la feature; contribution = (coef_VNI - coef_PEG) * valor
-    estandarditzat (signat: + empeny cap a VNI primer, - cap a PEG primer).
+    contribution = (coef_towards - coef_against) * valor estandarditzat. És la part de
+    log(P(towards) / P(against)) que aporta cada variable respecte d'un pacient amb els valors
+    mitjans: + empeny cap a `towards`, - cap a `against`. Sumades totes (k=None), donen
+    log(P(towards)/P(against)) menys la diferència d'interceptes.
+    value = valor que ha vist el model (la mediana de la població si faltava: imputed=True).
     """
-    if not ({1, 2} <= set(classes) and hasattr(pipe, "steps")):
+    if not ({towards, against} <= set(classes) and hasattr(pipe, "steps")):
         return [[] for _ in range(len(X))]
     imp, sc, lr = pipe.steps[0][1], pipe.steps[1][1], pipe.steps[-1][1]
+    missing = X.isna().to_numpy()
     X_imp = imp.transform(X)
     Z = sc.transform(X_imp)
-    beta = lr.coef_[classes.index(2)] - lr.coef_[classes.index(1)]
+    beta = lr.coef_[classes.index(towards)] - lr.coef_[classes.index(against)]
     contrib = Z * beta
     out = []
     for r, row in enumerate(contrib):
         idx = np.argsort(-np.abs(row))[:k]
         out.append([{"feature": features[i], "value": float(X_imp[r, i]),
-                     "contribution": float(row[i])} for i in idx])
+                     "contribution": float(row[i]), "imputed": bool(missing[r, i])} for i in idx])
+    return out
+
+
+def _top_features_detail(pipe, classes: list, features: list[str], X: pd.DataFrame,
+                         k: int = 5) -> list[list[dict]]:
+    """VNI primer (+) vs PEG primer (-): què decanta el semàfor.
+
+    Són exactes: log(P_VNI / P_PEG) és el logit de P(VNI abans que PEG), i és lineal.
+    """
+    return _contributions(pipe, classes, features, X, towards=2, against=1, k=k)
+
+
+def _p_peg(pipe, classes: list, A: pd.DataFrame) -> np.ndarray:
+    P = pipe.predict_proba(A)
+    P = P / P.sum(axis=1, keepdims=True)
+    out = P[:, classes.index(1)].copy()
+    if 4 in classes:                       # 'PEG i VNI alhora': meitat i meitat, com a predict_patient
+        out += P[:, classes.index(4)] / 2
+    return out
+
+
+def _peg_contributions(pipe, classes: list, features: list[str], X: pd.DataFrame,
+                       k: int = 5) -> list[list[dict]]:
+    """Efecte de cada variable sobre P(PEG primer), en tant per u.
+
+    contribution = P(PEG primer) del pacient - la que tindria si AQUELLA variable fos la mediana
+    de la població (la resta igual). + la puja, - la baixa. Una variable sense dada (imputada amb
+    la mediana) val 0. No sumen exactament P(PEG primer): el model és multiclasse (softmax).
+    """
+    if 1 not in classes or not hasattr(pipe, "steps"):
+        return [[] for _ in range(len(X))]
+    imp = pipe.steps[0][1]
+    med = np.asarray(imp.statistics_, dtype=float)
+    missing = X.isna().to_numpy()
+    X_imp = pd.DataFrame(imp.transform(X), columns=features, index=X.index)
+    base = _p_peg(pipe, classes, X_imp)
+    n, m = X_imp.shape
+    A = np.repeat(X_imp.to_numpy(), m, axis=0)            # fila r*m + j: pacient r amb j a la mediana
+    for j in range(m):
+        A[j::m, j] = med[j]
+    alt = _p_peg(pipe, classes, pd.DataFrame(A, columns=features)).reshape(n, m)
+    contrib = base[:, None] - alt
+    out = []
+    for r, row in enumerate(contrib):
+        idx = np.argsort(-np.abs(row))[:k]
+        out.append([{"feature": features[i], "value": float(X_imp.iat[r, i]),
+                     "contribution": float(row[i]), "imputed": bool(missing[r, i])} for i in idx])
     return out
 
 
@@ -148,6 +199,8 @@ def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, mode
     p_niv_before_peg      : p_niv / (p_niv + p_peg), "la respiració arriba abans?"
     window                : 'oberta' | 'tancant-se' | 'risc elevat'
     top_features          : 3 variables que més pesen en P(VNI abans que PEG) (model logístic)
+    feature_contribs      : 5 contribucions numèriques a VNI primer (+) vs PEG primer (-)
+    peg_contribs          : 5 variables que més mouen P(PEG primer) respecte de tenir-les a la mediana
     after_event           : True si la visita és posterior a la primera PEG o VNI detectada
     is_stub               : True si no hi havia model desat i els valors són provisionals
     """
@@ -162,6 +215,7 @@ def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, mode
                       "Executa `python scripts/run_dynamic.py --synthetic`.")
         out, stub = _stub(vp), True
         out["feature_contribs"] = [[] for _ in range(len(vp))]
+        out["peg_contribs"] = [[] for _ in range(len(vp))]
     else:
         bundle = _load(str(path))
         model, classes, feats = bundle["models"][model_name], bundle["classes"], bundle["features"]
@@ -178,6 +232,8 @@ def predict_patient(visits: pd.DataFrame, horizon: float = DEFAULT_HORIZON, mode
                                if model_name == "logistic" else [[] for _ in range(len(vp))])
         out["feature_contribs"] = (_top_features_detail(model, classes, feats, X)
                                    if model_name == "logistic" else [[] for _ in range(len(vp))])
+        out["peg_contribs"] = (_peg_contributions(model, classes, feats, X)
+                               if model_name == "logistic" else [[] for _ in range(len(vp))])
         stub = False
 
     out.insert(0, T, vp[T].values)

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from ..auth import can_access_patient, get_current_user, get_db
 from ..db_models import Feedback, Patient, PatientEntry, Prediction, User, Visit
-from ..schemas import CreatePatientRequest
+from ..schemas import CreatePatientRequest, UpdatePatientRequest
+from ..services.prediction import predict_and_save
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -21,15 +22,47 @@ def create_patient(body: CreatePatientRequest, user: User = Depends(get_current_
     if db.query(Patient).filter(Patient.code == body.code).first():
         raise HTTPException(status_code=409, detail="el codi ja existeix")
     p = Patient(code=body.code, age=body.age, sex=body.sex, onset_site=body.onset_site,
-                height_cm=body.height_cm, doctor_id=user.id if user.role == "doctor" else None)
+                height_cm=body.height_cm, onset_date=body.onset_date,
+                diagnosis_date=body.diagnosis_date, peg_date=body.peg_date, niv_date=body.niv_date,
+                doctor_id=user.id if user.role == "doctor" else None)
     db.add(p)
     db.commit()
     return _patient_out(p)
 
 
 def _patient_out(p: Patient) -> dict:
+    iso = lambda d: d.isoformat() if d else None   # noqa: E731
     return {"id": p.id, "code": p.code, "age": p.age, "sex": p.sex,
-            "onset_site": p.onset_site, "doctor_id": p.doctor_id}
+            "onset_site": p.onset_site, "height_cm": p.height_cm, "doctor_id": p.doctor_id,
+            "onset_date": iso(p.onset_date), "diagnosis_date": iso(p.diagnosis_date),
+            "peg_date": iso(p.peg_date), "niv_date": iso(p.niv_date)}
+
+
+@router.patch("/{patient_id}")
+async def update_patient(patient_id: int, body: UpdatePatientRequest,
+                         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Metge/admin: dades basals i dates clíniques (inici, diagnòstic, PEG feta, VNI iniciada).
+
+    Canvien el que veu el model, així que es torna a predir.
+    """
+    if user.role not in ("doctor", "admin"):
+        raise HTTPException(status_code=403, detail="només un metge modifica la fitxa")
+    if not can_access_patient(user, patient_id, db):
+        raise HTTPException(status_code=403, detail="no tens accés a aquest pacient")
+    p = db.get(Patient, patient_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail="pacient no trobat")
+    for k, v in body.model_dump(exclude_unset=True).items():
+        setattr(p, k, v)
+    if p.onset_date and p.diagnosis_date and p.diagnosis_date < p.onset_date:
+        raise HTTPException(status_code=422,
+                            detail="la data de diagnòstic no pot ser anterior a l'inici de símptomes")
+    db.commit()
+    has_visits = db.query(Visit).filter(Visit.patient_id == patient_id).first() is not None
+    resp, stale, error = (await predict_and_save(p, db, triggered_by="manual")
+                          if has_visits else (None, False, None))
+    return {"patient": _patient_out(p), "prediction": resp, "prediction_stale": stale,
+            "prediction_error": error}
 
 
 @router.get("")
@@ -73,6 +106,7 @@ def patient_summary(patient_id: int, user: User = Depends(get_current_user),
         return {
             "patient": _patient_out(p),
             "latest_prediction": None,
+            "latest_prediction_db_id": None,
             "latest_prediction_at": None,
             "n_visits": db.query(Visit).filter(Visit.patient_id == patient_id).count(),
             "n_entries": db.query(PatientEntry).filter(PatientEntry.patient_id == patient_id).count(),
@@ -81,6 +115,7 @@ def patient_summary(patient_id: int, user: User = Depends(get_current_user),
     return {
         "patient": _patient_out(p),
         "latest_prediction": last.response if last else None,
+        "latest_prediction_db_id": last.id if last else None,     # per al feedback
         "latest_prediction_at": last.landmark_date.isoformat() if last else None,
         "n_visits": db.query(Visit).filter(Visit.patient_id == patient_id).count(),
         "n_entries": db.query(PatientEntry).filter(PatientEntry.patient_id == patient_id).count(),
@@ -98,7 +133,11 @@ def patient_charts(patient_id: int, user: User = Depends(get_current_user),
         raise HTTPException(status_code=404, detail="pacient no trobat")
     series = []
     for v in db.query(Visit).filter(Visit.patient_id == patient_id).order_by(Visit.date):
+        items = v.alsfrs_items or {}
+        resp = [items.get(k) for k in ("q10_dyspnea", "q11_orthopnea", "q12_resp_insufficiency")]
         series.append({"date": v.date.isoformat(), "source": "visit", "bulbar": v.bulbar_alsfrs,
+                       "respiratory": sum(resp) if None not in resp else None,
+                       "alsfrs_total": v.alsfrs_total,
                        "fvc_pct": v.fvc_pct, "weight_kg": v.weight_kg})
     for e in db.query(PatientEntry).filter(PatientEntry.patient_id == patient_id).order_by(PatientEntry.date):
         series.append({"date": e.date.isoformat(), "source": "patient",

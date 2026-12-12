@@ -4,11 +4,36 @@ from __future__ import annotations
 import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, field_validator, model_validator
+
+from .alsfrs import clean_items, subscore, total
 
 
-class CreatePatientRequest(BaseModel):
+class _ClinicalDates(BaseModel):
+    """Dates clíniques del pacient. Totes opcionals, però sense `onset_date` el model ha de suposar
+    el temps des de l'inici de símptomes i la predicció perd fiabilitat."""
+    onset_date: datetime.date | None = None        # inici de símptomes
+    diagnosis_date: datetime.date | None = None
+    peg_date: datetime.date | None = None          # gastrostomia feta
+    niv_date: datetime.date | None = None          # VNI iniciada
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.onset_date and self.diagnosis_date and self.diagnosis_date < self.onset_date:
+            raise ValueError("la data de diagnòstic no pot ser anterior a l'inici de símptomes")
+        return self
+
+
+class CreatePatientRequest(_ClinicalDates):
     code: str                       # pseudònim
+    age: int | None = None
+    sex: str | None = None
+    onset_site: str | None = None
+    height_cm: float | None = None
+
+
+class UpdatePatientRequest(_ClinicalDates):
+    """PATCH: només es canvien els camps que s'envien."""
     age: int | None = None
     sex: str | None = None
     onset_site: str | None = None
@@ -17,12 +42,34 @@ class CreatePatientRequest(BaseModel):
 
 class VisitRequest(BaseModel):
     date: datetime.date
+    # Els 12 ítems de l'ALSFRS-R (0-4). La subescala bulbar i el total es calculen d'aquí.
+    alsfrs_items: dict[str, int] | None = None
+    # Compatibilitat: si no hi ha ítems, encara es pot enviar la subescala bulbar i el total.
     bulbar_alsfrs: float | None = None
     alsfrs_total: float | None = None
     fvc_pct: float | None = None
     weight_kg: float | None = None
     symptoms: dict | None = None
     notes: str | None = None
+
+    @field_validator("alsfrs_items")
+    @classmethod
+    def _items(cls, v):
+        return clean_items(v) or None
+
+    @model_validator(mode="after")
+    def _scores_from_items(self):
+        items = self.alsfrs_items or {}
+        bulbar, tot = subscore(items, "bulbar"), total(items)
+        if bulbar is not None:
+            if self.bulbar_alsfrs is not None and self.bulbar_alsfrs != bulbar:
+                raise ValueError(f"la subescala bulbar ({self.bulbar_alsfrs}) no quadra amb els ítems ({bulbar})")
+            self.bulbar_alsfrs = bulbar
+        if tot is not None:
+            if self.alsfrs_total is not None and self.alsfrs_total != tot:
+                raise ValueError(f"l'ALSFRS-R total ({self.alsfrs_total}) no quadra amb els ítems ({tot})")
+            self.alsfrs_total = tot
+        return self
 
 
 class EntryRequest(BaseModel):
@@ -36,8 +83,14 @@ class RecalculateRequest(BaseModel):
     """Body opcional per a simulació (what-if): valors hipotètics, no es desen com a visita."""
     date: datetime.date | None = None
     bulbar: float | None = None
+    alsfrs_items: dict[str, int] | None = None     # ítems hipotètics (sobreescriuen els de l'última visita)
     fvc_pct: float | None = None
     weight_kg: float | None = None
+
+    @field_validator("alsfrs_items")
+    @classmethod
+    def _items(cls, v):
+        return clean_items(v) or None
 
 
 class FeedbackRequest(BaseModel):

@@ -25,7 +25,9 @@ def list_predictions(patient_id: int, user: User = Depends(get_current_user),
              "model_version": r.model_version, "triggered_by": r.triggered_by,
              "prob_peg_6m": (r.response or {}).get("prob_peg_6m"),
              "expected_time_to_peg_months": (r.response or {}).get("expected_time_to_peg_months"),
-             "risk_band": (r.response or {}).get("risk_band")} for r in rows]
+             "risk_band": (r.response or {}).get("risk_band"),
+             "competing": (r.response or {}).get("competing"),
+             "window": (r.response or {}).get("window")} for r in rows]
 
 
 @router.post("/patients/{patient_id}/predictions")

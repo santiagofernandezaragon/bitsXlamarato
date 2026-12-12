@@ -3,7 +3,8 @@ import { apiClient } from "../api";
 
 /** Formulari "Nou pacient" — el metge el crea des de la seva pàgina (queda assignat a ell). */
 export default function PatientForm({ onDone }: { onDone: () => void }) {
-  const [f, setF] = useState({ code: "", age: "", sex: "M", onset_site: "limb", height_cm: "" });
+  const [f, setF] = useState({ code: "", age: "", sex: "M", onset_site: "limb", height_cm: "",
+                                onset_date: "", diagnosis_date: "" });
   const [err, setErr] = useState("");
 
   async function onSubmit(e: FormEvent) {
@@ -13,10 +14,14 @@ export default function PatientForm({ onDone }: { onDone: () => void }) {
     if (!code) { setErr("El codi (pseudònim) és obligatori"); return; }
     const age = Number(f.age);
     if (f.age && (isNaN(age) || age < 18 || age > 100)) { setErr("Edat 18–100"); return; }
+    if (f.onset_date && f.diagnosis_date && f.diagnosis_date < f.onset_date) {
+      setErr("El diagnòstic no pot ser anterior a l'inici de símptomes"); return;
+    }
     try {
       await apiClient.createPatient({
         code, age: f.age ? age : undefined, sex: f.sex, onset_site: f.onset_site,
         height_cm: f.height_cm ? Number(f.height_cm) : undefined,
+        onset_date: f.onset_date || undefined, diagnosis_date: f.diagnosis_date || undefined,
       });
       onDone();
     } catch (e2) {
@@ -46,6 +51,15 @@ export default function PatientForm({ onDone }: { onDone: () => void }) {
         <label className="block"><span className="text-sm">Alçada (cm)</span>
           <input type="number" className={input} value={f.height_cm} onChange={(e) => setF({ ...f, height_cm: e.target.value })} /></label>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block"><span className="text-sm">Inici de símptomes</span>
+          <input type="date" className={input} value={f.onset_date} onChange={(e) => setF({ ...f, onset_date: e.target.value })} /></label>
+        <label className="block"><span className="text-sm">Data de diagnòstic</span>
+          <input type="date" className={input} value={f.diagnosis_date} onChange={(e) => setF({ ...f, diagnosis_date: e.target.value })} /></label>
+      </div>
+      <p className="text-xs text-gray-500">
+        Les dates són opcionals però el model les fa servir: sense la d'inici, suposa el valor típic de PRO-ACT.
+      </p>
       {err && <p className="text-red-600 text-sm">{err}</p>}
       <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Crear pacient</button>
     </form>
