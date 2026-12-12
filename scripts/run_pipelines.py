@@ -15,14 +15,14 @@ import argparse
 from pathlib import Path
 
 from ela import risk, survival
-from ela.config import MODELS, PROACT_DIR, PROCESSED, RAW, REPORTS
+from ela.config import MODELS, PROACT_PROCESSED_DIR, PROCESSED, RAW, REPORTS
 from ela.features import landmark_table, prepare_visits
 from ela.proact import build_visits
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", type=Path, default=PROACT_DIR)
+    ap.add_argument("--data-dir", type=Path, default=PROACT_PROCESSED_DIR)
     ap.add_argument("--synthetic", action="store_true", help="usa dades sintètiques (no reals!)")
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv", "death"])

@@ -2,7 +2,7 @@
 
 Ús:
     python scripts/run_benchmark.py --synthetic
-    python scripts/run_benchmark.py                       # PRO-ACT real a data/raw/proact/
+    python scripts/run_benchmark.py                       # dades netejades a data/proact_processed/
     python scripts/run_benchmark.py --events peg --horizons 6
 
 Sortides a reports/<font>/:
@@ -14,14 +14,14 @@ import argparse
 from pathlib import Path
 
 from ela import benchmark
-from ela.config import PROACT_DIR, RAW, REPORTS
+from ela.config import PROACT_PROCESSED_DIR, RAW, REPORTS
 from ela.features import prepare_visits
 from ela.proact import build_visits
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", type=Path, default=PROACT_DIR)
+    ap.add_argument("--data-dir", type=Path, default=PROACT_PROCESSED_DIR)
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
