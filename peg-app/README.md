@@ -20,5 +20,20 @@ docker compose up --build
 peg-app/
   docker-compose.yml
   backend/        FastAPI + SQLAlchemy (ORM = esquema del punt 6 d'appspecs.md)
-  frontend/       React + TS + Vite + Tailwind
+  frontend/       React + TS + Vite + Tailwind + Recharts
 ```
+
+## Revisió pròpia contra appspecs.md (Fase 7)
+
+Fet: 3.1 formulari visita amb validacions · 3.2 interpretació (risc, temps, confiança,
+explicació, contribucions) · 3.3 gràfics (corba de risc, evolució, contribucions) ·
+3.4 formulari de feedback estructurat + llista de pendents · 3.5 recàlcul + what-if ·
+3.6 commutador prob/temps · 4 pantalles pacient (sense prediccions, test de permisos) ·
+5 contracte + ModelProvider (mock) · 6 esquema complet · 7 tots els endpoints ·
+8 pantalles 1–6 · 9 stack · 10 pseudònims + bcrypt.
+
+Pendent (MVP+): registre d'auditoria (punt 10), consentiment GDPR explícit (punt 10),
+HTTPS en desplegament (punt 10), gràfic "predicció vs realitat" amb outcome real (3.3),
+mapa de confiança per subgrups (3.3), providers rest/artifact/queue (5.4), PWA (9),
+seed de dades de demo (punt "Consells d'ús").
+
