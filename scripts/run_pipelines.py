@@ -10,11 +10,12 @@ Sortides:
     reports/<font>/survival_<event>/  kaplan_meier.png, cox_hazard_ratios.{csv,png}, metrics.json
     models/<font>/risk_<event>_<H>m.joblib
     data/processed/<font>_visits.parquet
+    reports/<font>/history.jsonl      una línia per execució (--label "text"); es compara amb compare_runs.py
 """
 import argparse
 from pathlib import Path
 
-from ela import risk, survival
+from ela import history, risk, survival
 from ela.config import MODELS, PROACT_DIR, PROCESSED, RAW, REPORTS
 from ela.features import landmark_table, prepare_visits
 from ela.proact import build_visits
@@ -28,7 +29,9 @@ def main() -> None:
     ap.add_argument("--events", nargs="+", default=["peg", "niv", "death"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
     ap.add_argument("--no-survival", action="store_true")
+    ap.add_argument("--label", help="etiqueta de l'execució a l'historial (vegeu compare_runs.py)")
     args = ap.parse_args()
+    run = history.new_run("run_pipelines", args.label)
 
     source = "proact"
     data_dir = args.data_dir
@@ -53,6 +56,7 @@ def main() -> None:
             except ValueError as e:
                 print(f"  {event} {h:g}m: {e}")
                 continue
+            run["results"] += history.risk_rows(res)
             out = risk.save_report(res, landmark_table(visits, res.features), reports, models)
             ms = "  ".join(f"{k}: AUC {m['auc']:.3f} [{m['auc_lo']:.3f}-{m['auc_hi']:.3f}] Brier {m['brier']:.3f}"
                            for k, m in res.metrics.items())
@@ -67,9 +71,12 @@ def main() -> None:
             except ValueError as e:
                 print(f"  {event}: {e}")
                 continue
+            run["results"] += history.survival_rows(res)
             out = survival.save_report(res, reports)
             print(f"  {event:5s} n={res.n:5d}  events={res.n_events:5d}  C-index CV={res.c_index_cv:.3f}  -> {out}")
             print(res.summary.round(3).to_string())
+
+    print(f"\nHistorial -> {history.append(run, reports)}")
 
 
 if __name__ == "__main__":

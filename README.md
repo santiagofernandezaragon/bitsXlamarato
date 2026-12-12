@@ -40,7 +40,13 @@ python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
   - mort: segons DeathData
 
   PEG i VNI es detecten a la visita on apareixen, així que el moment real queda entre aquesta visita i l'anterior.
-  En PEG i VNI, la mort es tracta com a censura, una simplificació del risc competitiu.
+- **Mort abans de la PEG o la VNI** (risc competitiu):
+  - Risc a H mesos: si el pacient mor dins la finestra sense la fita, compta com a **0 conegut**, sempre
+    que la mort sigui com a molt `GRACE_MONTHS` (3) mesos després de l'última visita. Si és més tard,
+    no sabem què va passar entremig i el pacient queda exclòs. És la mateixa regla que al model
+    dinàmic (`evaluation.horizon_labels`).
+  - Supervivència (Kaplan-Meier i Cox): la mort es tracta com a censura, una simplificació que
+    sobreestima el risc. Per a la incidència acumulada, vegeu `competing.py`.
 
 ⚠ Els resultats sobre dades `--synthetic` serveixen per provar el codi. **No tenen cap valor clínic.**
 
@@ -66,8 +72,28 @@ python scripts/run_dynamic.py --synthetic     # o sense --synthetic amb PRO-ACT 
 - **Mort i visites**: PEG i VNI només es veuen a les visites. Si la mort arriba més de
   `GRACE_MONTHS` (3) mesos després de l'última visita, no sabem què va passar entremig, i
   el cas es tracta com a censurat i no com a "mort primer".
-- **Variables opcionals**: `fvc_pct`, `weight_change_pct` i `bmi` entren automàticament al model quan
-  el carregador les aporti (prioritat 3).
+- **FVC, pes i IMC** (prioritat 3, `proact.add_measurements`): si hi ha els fitxers FVC i VITALSIGNS,
+  cada visita rep la mesura més recent **anterior o del mateix dia** (mai posterior; com a molt
+  92 dies abans). `fvc_pct` = millor dels 3 intents en % del teòric; `weight_change_pct` = % de canvi
+  respecte al primer pes registrat; `bmi` amb la primera alçada. Entren automàticament als models,
+  amb el seu pendent i canvi recent als dinàmics. Els dies de la mesura feta servir queden a
+  `fvc_pct_days` i `weight_kg_days` per poder-ho auditar.
+
+## Historial d'experiments
+
+```bash
+python scripts/run_pipelines.py --label "mort com a risc competitiu"
+python scripts/run_dynamic.py --label "afegeix FVC"
+python scripts/compare_runs.py --last 5                  # --synthetic per a les dades sintètiques
+python scripts/compare_runs.py --metric brier n
+```
+
+Cada execució afegeix una línia a `reports/<font>/history.jsonl` amb la data, el commit, l'etiqueta i
+les mètriques **agregades** de cada model (res per pacient). `compare_runs.py` mostra una fila per
+execució i la diferència amb l'anterior que té la mateixa mètrica. Un `*` avisa que ha canviat la n o
+la prevalença: llavors la diferència no es deu només al model. Mireu també l'IC de l'AUC (és a
+l'historial) abans de donar per bona una millora petita. `reports/proact/` és al `.gitignore`, així
+que l'historial és local.
 
 ## Dades (MAI al git)
 
@@ -96,8 +122,10 @@ src/ela/
   synthetic.py    generador de dades sintètiques amb format PRO-ACT (per provar el codi)
   dynamic.py      prioritat 1: predicció actualitzada a cada visita (landmarking)
   competing.py    prioritat 2: PEG vs VNI vs mort (Aalen-Johansen + model multiclasse dinàmic)
+  history.py      historial d'experiments (mètriques agregades per execució) i comparació
 scripts/run_pipelines.py
 scripts/run_dynamic.py
+scripts/compare_runs.py
 scripts/extract_voice_features.py
 app/streamlit_app.py
 notebooks/        EDA i experiments (nom: NN_autor_tema.ipynb)

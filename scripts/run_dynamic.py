@@ -9,11 +9,12 @@ Sortides a reports/<font>/:
     dynamic_<fita>_<H>m/   AUC per nº de visita, calibratge, trajectòries de risc de pacients
     competing/             CIF Aalen-Johansen (total, bulbar, espinal) i probabilitats per pacient
 Models a models/<font>/ (dynamic_*.joblib, competing_*.joblib) per a l'app.
+Historial: una línia per execució a reports/<font>/history.jsonl (--label "text"); vegeu compare_runs.py.
 """
 import argparse
 from pathlib import Path
 
-from ela import competing, dynamic
+from ela import competing, dynamic, history
 from ela.config import MODELS, PROACT_DIR, RAW, REPORTS
 from ela.features import prepare_visits
 from ela.proact import build_visits
@@ -27,7 +28,9 @@ def main() -> None:
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
     ap.add_argument("--competing-horizon", type=float, default=12)
+    ap.add_argument("--label", help="etiqueta de l'execució a l'historial (vegeu compare_runs.py)")
     args = ap.parse_args()
+    run = history.new_run("run_dynamic", args.label)
 
     source, data_dir = "proact", args.data_dir
     if args.synthetic:
@@ -49,6 +52,7 @@ def main() -> None:
             except ValueError as e:
                 print(f"  {event} {h:g}m: {e}")
                 continue
+            run["results"] += history.dynamic_rows(res)
             out = dynamic.save_report(res, reports, models, examples)
             ms = "  ".join(f"{k}: AUC {m['auc']:.3f} [{m['auc_lo']:.3f}-{m['auc_hi']:.3f}]"
                            for k, m in res.metrics.items())
@@ -63,6 +67,7 @@ def main() -> None:
     print(table.round(3).to_string(index=False))
     try:
         cres = competing.run_dynamic(v, args.competing_horizon)
+        run["results"] += history.competing_rows(cres)
         for k, m in cres.metrics.items():
             extra = f"  AUC VNI-abans-que-PEG={m['auc_niv_before_peg']:.3f}" if "auc_niv_before_peg" in m else ""
             per = ", ".join(f"{c}: {a:.3f}" for c, a in m["auc_per_class"].items())
@@ -72,6 +77,7 @@ def main() -> None:
         print(f"  model multiclasse: {e}")
         cres = None
     print(f"  -> {competing.save_report(fe, cres, reports, models, examples)}")
+    print(f"\nHistorial -> {history.append(run, reports)}")
 
 
 if __name__ == "__main__":

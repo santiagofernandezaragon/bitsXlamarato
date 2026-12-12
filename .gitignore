@@ -25,6 +25,8 @@ __pycache__/
 
 # Models entrenats / sortides grans (els informes sintètics es regeneren)
 reports/synthetic/
+# Informes amb dades reals: contenen prediccions i trajectòries per pacient
+reports/proact/
 *.parquet
 models/
 *.joblib
