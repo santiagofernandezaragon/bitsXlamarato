@@ -4,7 +4,7 @@ import { apiClient } from "../api";
 /** Formulari "Nou pacient" — el metge el crea des de la seva pàgina (queda assignat a ell). */
 export default function PatientForm({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ code: "", age: "", sex: "M", onset_site: "limb", height_cm: "",
-                                onset_date: "", diagnosis_date: "" });
+                                onset_date: "", diagnosis_date: "", username: "" });
   const [err, setErr] = useState("");
 
   async function onSubmit(e: FormEvent) {
@@ -22,6 +22,7 @@ export default function PatientForm({ onDone }: { onDone: () => void }) {
         code, age: f.age ? age : undefined, sex: f.sex, onset_site: f.onset_site,
         height_cm: f.height_cm ? Number(f.height_cm) : undefined,
         onset_date: f.onset_date || undefined, diagnosis_date: f.diagnosis_date || undefined,
+        username: f.username.trim() || undefined,
       });
       onDone();
     } catch (e2) {
@@ -34,6 +35,12 @@ export default function PatientForm({ onDone }: { onDone: () => void }) {
     <form onSubmit={onSubmit} className="space-y-3">
       <label className="block"><span className="text-sm">Codi / pseudònim *</span>
         <input className={input} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="P-101" required /></label>
+      <label className="block"><span className="text-sm">Usuari del pacient a l'app</span>
+        <input className={input} value={f.username} autoCapitalize="none" autoComplete="off"
+               onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="el que s'ha creat el pacient" />
+        <span className="text-xs text-gray-500">
+          Connecta la fitxa amb el seu compte. Si encara no en té, deixa-ho buit: ho podràs fer després des de la fitxa.
+        </span></label>
       <div className="grid grid-cols-2 gap-3">
         <label className="block"><span className="text-sm">Edat</span>
           <input type="number" className={input} value={f.age} onChange={(e) => setF({ ...f, age: e.target.value })} /></label>

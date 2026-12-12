@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import Login from "./screens/Login";
+import Register from "./screens/Register";
 import PatientList from "./screens/PatientList";
 import PatientDetail from "./screens/PatientDetail";
 import VisitForm from "./screens/VisitForm";
@@ -39,6 +40,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/registre" element={<Register />} />
           <Route path="/" element={<Guard><Home /></Guard>} />
           <Route path="/patients/:id" element={<Guard><PatientDetail /></Guard>} />
           <Route path="/patients/:id/visit" element={<Guard><VisitForm /></Guard>} />

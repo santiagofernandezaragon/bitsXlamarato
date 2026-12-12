@@ -72,16 +72,23 @@ export const apiClient = {
   login: (username: string, password: string) =>
     api<{ access_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) })
       .then((d) => { setToken(d.access_token); return d; }),
+  register: (username: string, password: string) =>
+    api<{ access_token: string }>("/auth/register", { method: "POST", body: JSON.stringify({ username, password }) })
+      .then((d) => { setToken(d.access_token); return d; }),
   logout: () => setToken(null),
   me: () => api<{ id: number; username: string; role: string }>("/auth/me"),
   patients: () => api<Patient[]>("/patients"),
-  createPatient: (body: { code: string; age?: number; sex?: string; onset_site?: string; height_cm?: number } & ClinicalDates) =>
+  createPatient: (body: { code: string; age?: number; sex?: string; onset_site?: string; height_cm?: number; username?: string } & ClinicalDates) =>
     api<Patient>("/patients", { method: "POST", body: JSON.stringify(body) }),
   updatePatient: (id: number, body: Partial<Omit<Patient, "id" | "code" | "doctor_id">>) =>
     api<{ patient: Patient; prediction: PredictResponse | null; prediction_stale: boolean; prediction_error: string | null }>(
       `/patients/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   createPatientAccount: (id: number, body: { username: string; password: string }) =>
     api<{ username: string; patient_id: number }>(`/patients/${id}/account`, { method: "POST", body: JSON.stringify(body) }),
+  linkPatientAccount: (id: number, username: string) =>
+    api<{ username: string }>(`/patients/${id}/account`, { method: "PUT", body: JSON.stringify({ username }) }),
+  unlinkPatientAccount: (id: number) =>
+    api<{ username: string }>(`/patients/${id}/account`, { method: "DELETE" }),
   createUser: (body: { username: string; password: string; role: string; patient_id?: number }) =>
     api<{ id: number; username: string; role: string }>("/users", { method: "POST", body: JSON.stringify(body) }),
   patient: (id: number) => api<Patient>(`/patients/${id}`),

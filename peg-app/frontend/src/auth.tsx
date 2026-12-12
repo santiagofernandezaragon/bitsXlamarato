@@ -3,9 +3,10 @@ import { apiClient, getToken } from "./api";
 
 interface AuthCtx {
   role: string | null; username: string | null; ready: boolean;
-  login: (username: string, password: string) => Promise<void>; logout: () => void;
+  login: (username: string, password: string) => Promise<void>;
+  register: (username: string, password: string) => Promise<void>; logout: () => void;
 }
-const Ctx = createContext<AuthCtx>({ role: null, username: null, ready: false, login: async () => {}, logout: () => {} });
+const Ctx = createContext<AuthCtx>({ role: null, username: null, ready: false, login: async () => {}, register: async () => {}, logout: () => {} });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<{ role: string; username: string } | null>(null);
@@ -20,8 +21,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await apiClient.login(username, password);
     setMe(await apiClient.me());
   }
+  /** Registre del pacient: crea el compte i hi entra directament. */
+  async function register(username: string, password: string) {
+    apiClient.logout();
+    await apiClient.register(username, password);
+    setMe(await apiClient.me());
+  }
   return (
-    <Ctx.Provider value={{ role: me?.role ?? null, username: me?.username ?? null, ready, login,
+    <Ctx.Provider value={{ role: me?.role ?? null, username: me?.username ?? null, ready, login, register,
                            logout: () => { apiClient.logout(); setMe(null); } }}>
       {children}
     </Ctx.Provider>

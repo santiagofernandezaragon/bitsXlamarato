@@ -28,6 +28,12 @@ Crea tres usuaris (la contrasenya és el mateix nom: `admin`, `metge`, `pacient`
 existeix no es toca. Per començar de zero (**esborra tota la base de dades**):
 `docker compose down -v`. No ho facis servir amb pacients reals: les contrasenyes són públiques.
 
+### Comptes
+
+- **Pacient:** es registra sol («Crea'l aquí», a la pantalla d'entrada). No veu res fins que el metge
+  el connecta: en crear la fitxa, hi posa l'usuari del pacient (o després, «Donar accés al pacient»).
+- **Metge:** el crea l'administrador. Si s'equivoca d'usuari, «Desconnectar» desfà el vincle.
+
 ## Estructura
 
 ```

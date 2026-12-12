@@ -30,6 +30,12 @@ class CreatePatientRequest(_ClinicalDates):
     sex: str | None = None
     onset_site: str | None = None
     height_cm: float | None = None
+    username: str | None = None     # compte que el pacient ja s'ha creat: queda lligat a la fitxa
+
+    @field_validator("username")
+    @classmethod
+    def _username(cls, v):
+        return (v or "").strip() or None
 
 
 class UpdatePatientRequest(_ClinicalDates):
@@ -41,7 +47,7 @@ class UpdatePatientRequest(_ClinicalDates):
 
 
 class PatientAccountRequest(BaseModel):
-    """Compte perquè el pacient entri a l'app (la contrasenya inicial la hi dona el metge)."""
+    """Compte de pacient: el crea ell mateix (POST /auth/register) o el metge des de la fitxa."""
     username: str = Field(min_length=3, max_length=64)
     password: str = Field(min_length=6, max_length=72)      # bcrypt només admet 72 bytes
 
@@ -56,6 +62,16 @@ class PatientAccountRequest(BaseModel):
         if len(v.encode()) > 72:
             raise ValueError("la contrasenya és massa llarga")
         return v
+
+
+class LinkAccountRequest(BaseModel):
+    """Lliga una fitxa amb el compte que el pacient ja té."""
+    username: str = Field(min_length=1)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
 
 
 class VisitRequest(BaseModel):

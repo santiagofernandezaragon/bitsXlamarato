@@ -7,6 +7,7 @@ import { useAuth } from "../auth";
 export default function PatientHome() {
   const { username } = useAuth();
   const [patientId, setPatientId] = useState<number | null>(null);
+  const [unlinked, setUnlinked] = useState(false);   // compte creat, però el metge encara no l'ha connectat
   const [weight, setWeight] = useState("");
   const [fvc, setFvc] = useState("");
   const [notes, setNotes] = useState("");
@@ -14,15 +15,17 @@ export default function PatientHome() {
   const [msg, setMsg] = useState("");
   const [series, setSeries] = useState<ChartPoint[]>([]);
 
-  useEffect(() => {
+  const loadOwn = () => {
     apiClient.me().then(() => {
       // el backend retorna patient_id a /auth/me; el fem servir per carregar dades pròpies
       apiClient.patients().then((ps) => {
         const own = ps[0];   // el pacient només veu la seva fitxa (Fase 3)
+        setUnlinked(!own);
         if (own) { setPatientId(own.id); loadCharts(own.id); }
       });
-    });
-  }, []);
+    }).catch((e) => setErr(e instanceof Error ? e.message : "Error"));
+  };
+  useEffect(loadOwn, []);
 
   const loadCharts = (id: number) =>
     apiClient.charts(id).then((c) => setSeries(c.series)).catch(() => {});
@@ -50,6 +53,17 @@ export default function PatientHome() {
 
   const weightSeries = series.filter((p) => p.weight_kg != null)
     .map((p) => ({ date: p.date, pes: p.weight_kg }));
+
+  if (unlinked) return (
+    <main className="max-w-lg mx-auto p-4 sm:p-8">
+      <section className="bg-white shadow rounded-lg p-6 space-y-3">
+        <h1 className="text-2xl font-bold">Hola, {username}!</h1>
+        <p>El teu compte ja està creat. Ara cal que el teu metge el connecti amb la teva fitxa.</p>
+        <p>Digues-li el teu nom d'usuari: <b className="text-lg">{username}</b></p>
+        <button onClick={loadOwn} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Ja m'ha connectat</button>
+      </section>
+    </main>
+  );
 
   return (
     <main className="max-w-lg mx-auto p-4 sm:p-8 space-y-6">

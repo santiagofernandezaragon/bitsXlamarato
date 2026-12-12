@@ -178,6 +178,17 @@ export default function PatientDetail() {
 
   useEffect(() => { setError(""); load(); }, [pid]);
 
+  async function unlink() {
+    if (!window.confirm(`L'usuari ${summary?.account_username} deixarà de veure aquesta fitxa. Continuar?`)) return;
+    try {
+      const r = await apiClient.unlinkPatientAccount(pid);
+      setAccountMsg(`L'usuari ${r.username} ja no està connectat a aquesta fitxa.`);
+      load();
+    } catch (e) {
+      setAccountMsg(e instanceof Error ? e.message : "Error");
+    }
+  }
+
   async function recalc() {
     setSim(null);
     await apiClient.recalculate(pid);
@@ -224,7 +235,8 @@ export default function PatientDetail() {
             {pt.niv_date && <> · VNI {pt.niv_date}</>}
           </p>
           {summary.account_username && (
-            <p className="text-sm text-gray-600">Accés del pacient a l'app: usuari <b>{summary.account_username}</b></p>
+            <p className="text-sm text-gray-600">Accés del pacient a l'app: usuari <b>{summary.account_username}</b>{" "}
+              <button onClick={unlink} className="text-blue-600 hover:underline">Desconnectar</button></p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -247,7 +259,7 @@ export default function PatientDetail() {
       {showAccount && (
         <Modal title={`Donar accés a ${pt.code}`} onClose={() => setShowAccount(false)}>
           <PatientAccountForm patientId={pid} onDone={(u) => {
-            setShowAccount(false); setAccountMsg(`Compte creat: el pacient ja pot entrar amb l'usuari ${u}.`); load();
+            setShowAccount(false); setAccountMsg(`Fitxa connectada: el pacient ja pot entrar amb l'usuari ${u}.`); load();
           }} />
         </Modal>
       )}
