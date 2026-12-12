@@ -1,0 +1,156 @@
+{
+  "Tots": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 655,
+      "CIF 6m": 0.07633089922062922,
+      "CIF 12m": 0.13910739375002723,
+      "CIF 24m": 0.21650312309457082
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 1115,
+      "CIF 6m": 0.11376932280008366,
+      "CIF 12m": 0.2399026945993079,
+      "CIF 24m": 0.4033434451694532
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 278,
+      "CIF 6m": 0.02175314970596791,
+      "CIF 12m": 0.059090693913130654,
+      "CIF 24m": 0.11764075335013945
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 127,
+      "CIF 6m": 0.011736257155852645,
+      "CIF 12m": 0.027059809633132308,
+      "CIF 24m": 0.04523899298439093
+    }
+  ],
+  "Inici bulbar": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 204,
+      "CIF 6m": 0.22599010019049287,
+      "CIF 12m": 0.38597035460373286,
+      "CIF 24m": 0.5008481137179996
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 97,
+      "CIF 6m": 0.1130201357101712,
+      "CIF 12m": 0.17792091521385348,
+      "CIF 24m": 0.26633648988975006
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 17,
+      "CIF 6m": 0.009811675182796723,
+      "CIF 12m": 0.028440233282669987,
+      "CIF 24m": 0.062378759707521936
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 26,
+      "CIF 6m": 0.021870990913587095,
+      "CIF 12m": 0.05255942751017621,
+      "CIF 24m": 0.06386640941638325
+    }
+  ],
+  "Inici espinal": [
+    {
+      "desenlla\u00e7": "PEG primer",
+      "n": 265,
+      "CIF 6m": 0.06398558651213809,
+      "CIF 12m": 0.10588265319685032,
+      "CIF 24m": 0.17216004852132002
+    },
+    {
+      "desenlla\u00e7": "VNI primer",
+      "n": 577,
+      "CIF 6m": 0.10374739829746349,
+      "CIF 12m": 0.22738220571603787,
+      "CIF 24m": 0.4073669817093891
+    },
+    {
+      "desenlla\u00e7": "mort primer",
+      "n": 157,
+      "CIF 6m": 0.02159642171268433,
+      "CIF 12m": 0.058661322589281785,
+      "CIF 24m": 0.12672775976068698
+    },
+    {
+      "desenlla\u00e7": "PEG i VNI alhora",
+      "n": 59,
+      "CIF 6m": 0.009500437563060177,
+      "CIF 12m": 0.02356335136724702,
+      "CIF 24m": 0.04175428509837096
+    }
+  ],
+  "dynamic_model": {
+    "horizon_months": 12,
+    "n_rows": 20658,
+    "n_patients": 3137,
+    "class_counts": {
+      "VNI primer": 7893,
+      "cap": 5710,
+      "PEG primer": 3750,
+      "mort primer": 2340,
+      "PEG i VNI alhora": 965
+    },
+    "features": [
+      "age",
+      "sex_male",
+      "bulbar_onset",
+      "months_from_onset",
+      "diagnostic_delay_months",
+      "alsfrs_wo_both",
+      "q1_speech",
+      "q2_salivation",
+      "fine_motor_subscore",
+      "gross_motor_subscore",
+      "q10_dyspnea",
+      "q11_orthopnea",
+      "delta_fs_wo_both",
+      "fvc_pct",
+      "weight_change_pct",
+      "bmi",
+      "visit_idx",
+      "months_since_first_visit",
+      "alsfrs_wo_both_slope",
+      "alsfrs_wo_both_recent",
+      "bulbar_wo_peg_slope",
+      "bulbar_wo_peg_recent",
+      "resp_wo_niv_slope",
+      "resp_wo_niv_recent"
+    ],
+    "models": {
+      "logistic": {
+        "auc_macro_ovr": 0.7582598780062478,
+        "auc_per_class": {
+          "cap": 0.837547362086992,
+          "PEG primer": 0.7970549483479221,
+          "VNI primer": 0.6902564256785664,
+          "mort primer": 0.7580055533625792,
+          "PEG i VNI alhora": 0.70843510055518
+        },
+        "log_loss": 1.171916947339688,
+        "auc_niv_before_peg": 0.7904539887664175
+      },
+      "xgboost": {
+        "auc_macro_ovr": 0.7907259681130174,
+        "auc_per_class": {
+          "cap": 0.8787800862019274,
+          "PEG primer": 0.8505370238940146,
+          "VNI primer": 0.7249977556754613,
+          "mort primer": 0.7649314624912398,
+          "PEG i VNI alhora": 0.7343835123024436
+        },
+        "log_loss": 1.0804014394764645,
+        "auc_niv_before_peg": 0.8460481270323916
+      }
+    }
+  }
+}

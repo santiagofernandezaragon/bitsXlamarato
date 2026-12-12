@@ -1,0 +1,31 @@
+{
+  "event": "death",
+  "n": 5568,
+  "n_events": 1082,
+  "c_index_cv": 0.7595121180373601,
+  "c_index_folds": [
+    0.7568694396113063,
+    0.7967473760781462,
+    0.7470208496903079,
+    0.7496941548388494,
+    0.7472287699681911
+  ],
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "diagnostic_delay_months",
+    "bulbar_subscore",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "respiratory_subscore",
+    "delta_fs",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "median_months_bulbar": 21.911957950065702,
+  "median_months_espinal": 26.084099868593952,
+  "logrank_p": 0.007991957118171142
+}
