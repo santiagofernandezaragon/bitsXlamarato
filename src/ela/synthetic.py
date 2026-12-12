@@ -31,7 +31,9 @@ REGION_ITEMS = {
 
 def generate(n: int = 1500, seed: int = RANDOM_STATE, old_alsfrs_frac: float = 0.05) -> dict[str, pd.DataFrame]:
     rng = np.random.default_rng(seed)
+    rng2 = np.random.default_rng(seed + 1)   # FVC i pes: generador a part per no alterar la resta
     alsfrs_rows, hist_rows, death_rows, demo_rows = [], [], [], []
+    fvc_rows, vital_rows = [], []
 
     for sid in range(1, n + 1):
         age = float(np.clip(rng.normal(56, 11), 25, 85))
@@ -69,6 +71,24 @@ def generate(n: int = 1500, seed: int = RANDOM_STATE, old_alsfrs_frac: float = 0
         visit_days = np.cumsum(np.r_[0, rng.uniform(25, 95, n_visits - 1)])
         old_format = rng.random() < old_alsfrs_frac
         gastro = False
+        # FVC (% del teòric) cau quan comença l'afectació respiratòria; pes, quan comença la bulbar
+        male = sex == "Male"
+        fvc0 = float(np.clip(rng2.normal(92, 12), 60, 130))
+        normal_l = float(rng2.normal(4.3 if male else 3.3, 0.35))
+        w0 = float(rng2.normal(80 if male else 65, 11))
+        height = float(rng2.normal(176 if male else 163, 7))
+        in_pounds = rng2.random() < 0.2
+        fvc_pct_only_liters = rng2.random() < 0.1
+
+        def fvc_at(m: float) -> float:
+            loss = max(0.0, m - start["resp"] + 4) * region_rate["resp"] * 9
+            return float(np.clip(fvc0 - loss + rng2.normal(0, 4), 8, 140))
+
+        def weight_at(m: float) -> float:
+            months_bulbar = max(0.0, m - start["bulbar"])
+            frac = 0.002 * m + 0.012 * months_bulbar * region_rate["bulbar"]
+            return float(w0 * max(0.6, 1 - frac) + rng2.normal(0, 0.8))
+
         for vd in visit_days:
             m = (vd - onset_days) / DAYS_PER_MONTH
             if died and vd >= death_days:
@@ -88,6 +108,23 @@ def generate(n: int = 1500, seed: int = RANDOM_STATE, old_alsfrs_frac: float = 0
                 row["Q2_Salivation"] = np.nan
             alsfrs_rows.append(row)
 
+            if rng2.random() < 0.85:  # FVC: no sempre es mesura
+                trials = [fvc_at(m) for _ in range(int(rng2.integers(1, 4)))]
+                frow = {"subject_id": sid, "Forced_Vital_Capacity_Delta": round(vd) - int(rng2.integers(0, 3)),
+                        "subject_normal": round(normal_l, 2), "Forced_Vital_Capacity_Units": "Liters"}
+                for i, pct in enumerate(trials, start=1):
+                    frow[f"Subject_Liters_Trial_{i}"] = round(pct / 100 * normal_l, 2)
+                    frow[f"pct_of_Normal_Trial_{i}"] = np.nan if fvc_pct_only_liters else round(pct, 1)
+                fvc_rows.append(frow)
+            if rng2.random() < 0.8:  # pes
+                w = weight_at(m)
+                vital_rows.append({"subject_id": sid, "Vital_Signs_Delta": round(vd),
+                                   "Weight": round(w / 0.45359237 if in_pounds else w, 1),
+                                   "Weight_Units": "Pounds" if in_pounds else "Kilograms",
+                                   "Height": round(height, 1) if vd == 0 else np.nan,
+                                   "Height_Units": "Centimeters" if vd == 0 else np.nan,
+                                   "Baseline_Weight": np.nan, "Endpoint_Weight": np.nan})
+
         hist_rows.append({"subject_id": sid, "Onset_Delta": round(onset_days),
                           "Diagnosis_Delta": round(diagnosis_days),
                           "Site_of_Onset": "Onset: Bulbar" if bulbar else "Onset: Limb"})
@@ -102,6 +139,8 @@ def generate(n: int = 1500, seed: int = RANDOM_STATE, old_alsfrs_frac: float = 0
         "AlsHistory": pd.DataFrame(hist_rows),
         "DeathData": pd.DataFrame(death_rows),
         "demographics": pd.DataFrame(demo_rows),
+        "FVC": pd.DataFrame(fvc_rows),
+        "VitalSigns": pd.DataFrame(vital_rows),
     }
 
 

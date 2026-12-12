@@ -55,11 +55,13 @@ OPTIONAL_FEATURES = ["fvc_pct", "weight_change_pct", "bmi"]
 
 # Puntuacions de les quals calculem història (pendent des de la 1a visita i canvi recent)
 HISTORY_SCORES = {
-    "peg": ["alsfrs_wo_peg", "bulbar_wo_peg"],
-    "niv": ["alsfrs_wo_niv", "resp_wo_niv"],
-    "death": ["alsfrs_r_total", "bulbar_subscore", "respiratory_subscore"],
-    "first": ["alsfrs_wo_both", "bulbar_wo_peg", "resp_wo_niv"],
+    "peg": ["alsfrs_wo_peg", "bulbar_wo_peg", "fvc_pct", "weight_change_pct"],
+    "niv": ["alsfrs_wo_niv", "resp_wo_niv", "fvc_pct"],
+    "death": ["alsfrs_r_total", "bulbar_subscore", "respiratory_subscore", "fvc_pct"],
+    "first": ["alsfrs_wo_both", "bulbar_wo_peg", "resp_wo_niv", "fvc_pct", "weight_change_pct"],
 }
+# (fvc_pct i weight_change_pct només entren si el carregador les aporta)
+MEASURE_DAYS_COL = {"fvc_pct": "fvc_pct_days", "weight_change_pct": "weight_kg_days"}
 
 
 def features_for(event: str, dynamic: bool = False) -> list[str]:
@@ -121,13 +123,21 @@ def add_history(v: pd.DataFrame, id_col: str = "subject_id") -> pd.DataFrame:
     g = v.groupby(id_col, sort=False)
     v["visit_idx"] = g.cumcount()
     v["months_since_first_visit"] = v[t] - g[t].transform("first")
-    dt_prev = v[t] - g[t].shift()
     scores = sorted({c for cs in HISTORY_SCORES.values() for c in cs if c in v.columns})
+    ids = v[id_col]
     for c in scores:
-        first = g[c].transform("first")
-        dt = v["months_since_first_visit"]
+        # Primer valor i valor anterior NO nuls (FVC i pes poden faltar en algunes visites)
+        t_obs = v[t].where(v[c].notna())
+        # FVC i pes s'arrosseguen de la mesura anterior: fem servir el moment real de la mesura
+        meas_days = MEASURE_DAYS_COL.get(c)
+        if meas_days in v.columns and "days" in v.columns:
+            t_obs = t_obs - (v["days"] - v[meas_days]) / 30.44
+        first, t_first = v[c].groupby(ids).transform("first"), t_obs.groupby(ids).transform("first")
+        prev = v[c].groupby(ids).transform(lambda x: x.ffill().shift())
+        t_prev = t_obs.groupby(ids).transform(lambda x: x.ffill().shift())
+        dt, dt_prev = t_obs - t_first, t_obs - t_prev
         v[f"{c}_slope"] = ((v[c] - first) / dt).where(dt > 0)
-        v[f"{c}_recent"] = ((v[c] - g[c].shift()) / dt_prev).where(dt_prev > 0)
+        v[f"{c}_recent"] = ((v[c] - prev) / dt_prev).where(dt_prev > 0)
     return v
 
 
