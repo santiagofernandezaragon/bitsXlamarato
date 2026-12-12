@@ -60,3 +60,23 @@ def test_benchmark_runs_and_uses_same_rows(visits, tmp_path):
     out = benchmark.save_report(bm, tmp_path)
     assert (out / "calibration_dca.png").exists() and (out / "metrics.json").exists()
     assert len(benchmark.table([bm])) == len(bm.results)
+
+
+def test_missingness_shortcut_is_detected(visits):
+    """Si una variable falta just als pacients que tindran la PEG, les variants ho han de delatar."""
+    from ela.features import event_times
+    v = visits.copy()
+    will_have_peg = v["subject_id"].map(event_times(v)["peg"].notna())
+    rng = np.random.default_rng(5)
+    v["fvc_pct"] = np.where(will_have_peg, np.nan, rng.normal(80, 15, len(v)))
+    bm = benchmark.run(v, "peg", 6, n_splits=3, n_boot=20, missingness=True)
+    assert {"dynamic_xgboost_imputed", "dynamic_logistic_missing", "missing_only"} <= set(bm.results)
+    assert bm.results["missing_only"]["auc"][0] > 0.65
+    assert any("dades absents" in w for w in bm.warnings)
+    top = bm.missing.iloc[0]
+    assert top["variable"] == "fvc_pct" and top["diferència"] > 0.5
+
+
+def test_no_missingness_variants_by_default(visits):
+    bm = benchmark.run(visits, "peg", 6, n_splits=3, n_boot=10)
+    assert "missing_only" not in bm.results and bm.missing is None

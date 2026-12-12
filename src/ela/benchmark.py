@@ -10,6 +10,16 @@ Models:
   dynamic_logistic tots els predictors + història fins a la visita (`features_for(..., dynamic=True)`)
   dynamic_xgboost  igual, amb XGBoost
 
+Diagnòstic de dades absents (`missingness=True`). XGBoost tracta els NaN com a informació; la
+logística els omple amb la mediana. Si XGBoost guanya per això, aprèn QUAN falta una dada (sovint
+depèn de l'assaig o de la neteja, no del pacient) i no funcionarà a la consulta. Variants:
+  dynamic_xgboost_imputed   XGBoost amb els NaN omplerts amb la mediana (sense info de buits)
+  dynamic_logistic_missing  logística + indicadors de dada absent (amb info de buits)
+  missing_only              logística NOMÉS amb els indicadors de dada absent: quant prediu
+                            el target saber quines variables falten?
+Lectura: si dynamic_xgboost >> dynamic_xgboost_imputed, o missing_only té una AUC alta,
+els buits són una drecera.
+
 Tots es validen amb els MATEIXOS folds per pacient (`group_folds` sobre el mateix dataset), de
 manera que les diferències no vénen de la partició.
 """
@@ -53,9 +63,42 @@ class Benchmark:
     results: dict = field(default_factory=dict)       # model -> {mètrica: (valor, lo, hi)}
     oof: pd.DataFrame | None = None
     warnings: list = field(default_factory=list)
+    missing: pd.DataFrame | None = None               # missingness_table (si missingness=True)
 
 
-def _specs(event: str, data: pd.DataFrame, all_feats: list[str]) -> dict:
+def _missingness_models() -> dict:
+    from sklearn.impute import MissingIndicator, SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    xgb = make_models()["xgboost"]
+    return {
+        "dynamic_xgboost_imputed": make_pipeline(SimpleImputer(strategy="median"), xgb),
+        "dynamic_logistic_missing": make_pipeline(SimpleImputer(strategy="median", add_indicator=True),
+                                                  StandardScaler(), LogisticRegression(max_iter=2000)),
+        "missing_only": make_pipeline(MissingIndicator(features="all"), LogisticRegression(max_iter=2000)),
+    }
+
+
+def missingness_table(data: pd.DataFrame, feats: list[str]) -> pd.DataFrame:
+    """% de files amb cada variable absent, segons el target (ponderat per pacient).
+
+    Una diferència gran entre target=1 i target=0 és el que una drecera pot aprofitar.
+    """
+    w, y = data["weight"], data["target"]
+    rows = []
+    for c in feats:
+        miss = data[c].isna().astype(float)
+        p1 = float(np.average(miss[y == 1], weights=w[y == 1])) if (y == 1).any() else np.nan
+        p0 = float(np.average(miss[y == 0], weights=w[y == 0])) if (y == 0).any() else np.nan
+        rows.append({"variable": c, "absent_target1": round(p1, 3), "absent_target0": round(p0, 3),
+                     "diferència": round(p1 - p0, 3)})
+    out = pd.DataFrame(rows)
+    return out.reindex(out["diferència"].abs().sort_values(ascending=False).index).reset_index(drop=True)
+
+
+def _specs(event: str, data: pd.DataFrame, all_feats: list[str], missingness: bool = False) -> dict:
     models = make_models()
     usable = [c for c in all_feats if data[c].notna().any()]
     specs = {}
@@ -65,11 +108,17 @@ def _specs(event: str, data: pd.DataFrame, all_feats: list[str]) -> dict:
             specs[name] = (models["logistic"], cols)
     specs["dynamic_logistic"] = (models["logistic"], usable)
     specs["dynamic_xgboost"] = (models["xgboost"], usable)
+    if missingness:
+        has_nan = [c for c in usable if data[c].isna().any()]
+        for name, model in _missingness_models().items():
+            cols = has_nan if name == "missing_only" else usable
+            if cols:
+                specs[name] = (model, cols)
     return specs
 
 
 def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6, n_splits: int = 5,
-        n_boot: int = 500) -> Benchmark:
+        n_boot: int = 500, missingness: bool = False) -> Benchmark:
     all_feats = features_for(event, dynamic=True)
     extra = {c for cols in BASELINE_FEATURES.get(event, {}).values() for c in cols}
     data = dynamic_dataset(v, event, horizon, all_feats + sorted(extra - set(all_feats)))
@@ -81,7 +130,9 @@ def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6, n_splits: int =
     bm = Benchmark(event, horizon, len(data), groups.nunique(), float(np.average(y, weights=w)))
     oof = data[[ID, "_t", "target", "weight"]].rename(columns={"_t": T})
     folds = group_folds(y, groups, n_splits)
-    for name, (model, cols) in _specs(event, data, all_feats).items():
+    if missingness:
+        bm.missing = missingness_table(data, [c for c in all_feats if data[c].isna().any()])
+    for name, (model, cols) in _specs(event, data, all_feats, missingness).items():
         X = data[cols]
         pred = np.full(len(y), np.nan)
         for tr, te in folds:
@@ -95,6 +146,12 @@ def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6, n_splits: int =
             bm.warnings.append(f"{name}: AUC {bm.results[name]['auc'][0]:.3f} > {LEAKAGE_AUC}: "
                                "revisar possibles fuites abans de creure-s'ho")
     bm.oof = oof
+    if missingness and {"dynamic_xgboost", "dynamic_xgboost_imputed"} <= set(bm.results):
+        gap = bm.results["dynamic_xgboost"]["auc"][0] - bm.results["dynamic_xgboost_imputed"]["auc"][0]
+        mo = bm.results.get("missing_only", {}).get("auc", (np.nan,))[0]
+        if gap > 0.02 or mo > 0.65:
+            bm.warnings.append(f"dades absents: XGBoost amb NaN - XGBoost imputat = {gap:+.3f} AUC; "
+                               f"AUC només amb indicadors d'absència = {mo:.3f}. Possible drecera.")
     return bm
 
 
@@ -121,6 +178,9 @@ def save_report(bm: Benchmark, out_dir: Path) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     o = bm.oof
     names = list(bm.results)
+
+    if bm.missing is not None:
+        bm.missing.to_csv(out / "missingness.csv", index=False)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
     ax1.plot([0, 1], [0, 1], "k--", lw=0.8)

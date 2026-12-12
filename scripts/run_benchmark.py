@@ -9,6 +9,7 @@ Sortides a reports/<font>/:
     benchmark.csv                    taula amb AUC, Brier, Brier escalat, pendent i intercept de
                                      calibratge, amb IC 95 % per bootstrap de pacients
     benchmark_<fita>_<H>m/           calibratge + corba de decisió, metrics.json
+                                     (+ missingness.csv amb --missingness)
 """
 import argparse
 from pathlib import Path
@@ -27,6 +28,8 @@ def main() -> None:
     ap.add_argument("--events", nargs="+", default=["peg", "niv"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[3, 6, 12])
     ap.add_argument("--n-boot", type=int, default=500)
+    ap.add_argument("--missingness", action="store_true",
+                    help="afegeix les variants per detectar si XGBoost aprofita les dades absents")
     args = ap.parse_args()
 
     source, data_dir = "proact", args.data_dir
@@ -41,7 +44,7 @@ def main() -> None:
     for event in args.events:
         for h in args.horizons:
             try:
-                bm = benchmark.run(v, event, h, n_boot=args.n_boot)
+                bm = benchmark.run(v, event, h, n_boot=args.n_boot, missingness=args.missingness)
             except ValueError as e:
                 print(f"  {e}")
                 continue
@@ -50,7 +53,7 @@ def main() -> None:
             print(f"{event} {h:g}m  pacients={bm.n_patients}  prevalença={bm.prevalence:.2f}  -> {out}")
             for name, r in bm.results.items():
                 a, s, c = r["auc"], r["cal_slope"], r["scaled_brier"]
-                print(f"   {name:17s} AUC {a[0]:.3f} [{a[1]:.3f}-{a[2]:.3f}]  "
+                print(f"   {name:25s} AUC {a[0]:.3f} [{a[1]:.3f}-{a[2]:.3f}]  "
                       f"pendent cal. {s[0]:.2f}  Brier escalat {c[0]:.3f}")
             for msg in bm.warnings:
                 print(f"   ⚠ {msg}")
