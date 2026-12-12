@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..auth import can_access_patient, get_current_user, get_db
 from ..db_models import Feedback, Patient, PatientEntry, Prediction, User, Visit
 from ..schemas import CreatePatientRequest, UpdatePatientRequest
-from ..services.prediction import predict_and_save
+from ..services.prediction import latest_prediction, predict_and_save
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -97,8 +97,7 @@ def patient_summary(patient_id: int, user: User = Depends(get_current_user),
     p = db.get(Patient, patient_id)
     if p is None:
         raise HTTPException(status_code=404, detail="pacient no trobat")
-    last = (db.query(Prediction).filter(Prediction.patient_id == patient_id)
-            .order_by(Prediction.id.desc()).first())
+    last = latest_prediction(patient_id, db)
     pending = (db.query(Feedback).join(Prediction, Feedback.prediction_id == Prediction.id)
                .filter(Prediction.patient_id == patient_id, Feedback.reviewed.is_(False)).count())
     # PRIVACITAT (punt 4): el pacient NO veu mai la predicció ni el feedback

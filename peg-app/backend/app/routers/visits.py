@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..auth import can_access_patient, get_current_user, get_db
 from ..db_models import Patient, User, Visit
 from ..schemas import VisitRequest
-from ..services.prediction import predict_and_save
+from ..services.prediction import predict_for_new_data
 
 router = APIRouter(tags=["visits"])
 
@@ -26,6 +26,6 @@ async def create_visit(patient_id: int, body: VisitRequest,
                   symptoms=body.symptoms, notes=body.notes)
     db.add(visit)
     db.commit()
-    resp, stale, error = await predict_and_save(p, db, triggered_by="visit")
+    resp, stale, error = await predict_for_new_data(p, db, "visit", body.date)
     return {"visit_id": visit.id, "prediction": resp, "prediction_stale": stale,
             "prediction_error": error}
