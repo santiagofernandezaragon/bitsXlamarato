@@ -34,6 +34,9 @@ def _unpenalized() -> LogisticRegression:
     params = inspect.signature(LogisticRegression).parameters
     if "alpha" in params:                     # sklearn >= 1.10
         return LogisticRegression(alpha=0.0, max_iter=1000)
+    if "l1_ratio" in params and params["penalty"].default == "deprecated":
+        # sklearn 1.8-1.9: 'penalty' està obsolet; C=inf vol dir sense regularització
+        return LogisticRegression(C=np.inf, max_iter=1000)
     return LogisticRegression(penalty=None, max_iter=1000)
 
 
