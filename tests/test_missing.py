@@ -21,7 +21,8 @@ def test_impute_all_gives_xgboost_the_training_median(make):
     assert seen["x"].tolist() == [2.0, 2.0]                  # mediana de l'entrenament
     p = model.predict_proba(new)
     assert np.allclose(p[0], p[1])                           # "falta" ja no es distingeix de la mediana
-    assert not hasattr(make()["xgboost"], "steps")           # per defecte, com sempre
+    assert hasattr(make()["xgboost"], "steps")               # per defecte, imputat
+    assert not hasattr(make(impute_all=False)["xgboost"], "steps")
 
 
 def test_diagnostic_delay_is_only_for_death():

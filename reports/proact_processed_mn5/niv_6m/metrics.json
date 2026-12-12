@@ -1,0 +1,38 @@
+{
+  "event": "niv",
+  "horizon_months": 6,
+  "n": 4105,
+  "prevalence": 0.156394640682095,
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "diagnostic_delay_months",
+    "alsfrs_wo_niv",
+    "bulbar_subscore",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "q10_dyspnea",
+    "q11_orthopnea",
+    "resp_wo_niv",
+    "delta_fs_wo_niv",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "models": {
+    "logistic": {
+      "auc": 0.7632821559107719,
+      "auc_lo": 0.7432448919156808,
+      "auc_hi": 0.7826196126564904,
+      "brier": 0.11518317468713143
+    },
+    "xgboost": {
+      "auc": 0.7597526319624549,
+      "auc_lo": 0.739972436073963,
+      "auc_hi": 0.7788891790240332,
+      "brier": 0.11580282009864215
+    }
+  }
+}

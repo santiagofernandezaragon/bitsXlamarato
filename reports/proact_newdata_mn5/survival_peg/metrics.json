@@ -1,0 +1,32 @@
+{
+  "event": "peg",
+  "n": 5380,
+  "n_events": 1065,
+  "c_index_cv": 0.8150492207048758,
+  "c_index_folds": [
+    0.7982397673220832,
+    0.7960655637395501,
+    0.8501633362418963,
+    0.8164062800483081,
+    0.8143711561725419
+  ],
+  "features": [
+    "age",
+    "sex_male",
+    "bulbar_onset",
+    "months_from_onset",
+    "diagnostic_delay_months",
+    "q1_speech",
+    "q2_salivation",
+    "fine_motor_subscore",
+    "gross_motor_subscore",
+    "respiratory_subscore",
+    "delta_fs_wo_peg",
+    "fvc_pct",
+    "weight_change_pct",
+    "bmi"
+  ],
+  "median_months_bulbar": 11.366622864651774,
+  "median_months_espinal": 27.825229960578184,
+  "logrank_p": 1.3750060912643127e-106
+}

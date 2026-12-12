@@ -16,7 +16,7 @@ import pandas as pd
 from ela import risk
 from ela.config import RAW
 from ela.features import prepare_visits
-from ela.processed import build_visits_processed
+from ela.proact import build_visits_processed
 
 VARIABLES = ["diagnostic_delay_months", "fvc_pct", "weight_change_pct"]
 SOURCES = ["alsfrs_q5b", "adverse_event", "both", "cap registrada"]
@@ -83,7 +83,8 @@ def main() -> None:
         from ela.synthetic import write_processed
         base = write_processed(RAW / "proact_clean_synthetic", n=1500)
 
-    visits = prepare_visits(build_visits_processed(base, verbose=False))
+    visits = prepare_visits(build_visits_processed(
+        base, verbose=False, raw_dirs=() if args.synthetic else None))
     cohort = risk.build_dataset(visits, "peg", args.horizon, features=VARIABLES)
     subjects = pd.read_csv(base / "subjects.csv",
                            usecols=["subject_id", "gast_source", "gast_time"]).set_index("subject_id")

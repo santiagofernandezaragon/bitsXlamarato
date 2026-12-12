@@ -1,9 +1,9 @@
 """Executa els pipelines clínics sobre PRO-ACT (o dades sintètiques).
 
 Ús:
-    python scripts/run_pipelines.py                       # dades reals a data/raw/proact/
+    python scripts/run_pipelines.py                       # dades netejades a data/proact_processed/
     python scripts/run_pipelines.py --synthetic           # genera i fa servir dades sintètiques
-    python scripts/run_pipelines.py --processed DIR       # dades ja netejades (subjects.csv, visits_long.csv)
+    python scripts/run_pipelines.py --processed DIR       # dades netejades d'una altra carpeta -> font proact_clean
     python scripts/run_pipelines.py --events peg niv --horizons 6 12 --no-survival
 
 Sortides (<font> = proact, proact_clean amb --processed, o synthetic):
@@ -17,29 +17,29 @@ import argparse
 from pathlib import Path
 
 from ela import history, risk, survival
-from ela.config import MODELS, PROACT_DIR, PROCESSED, RAW, REPORTS
+from ela.config import MODELS, PROACT_PROCESSED_DIR, PROCESSED, RAW, REPORTS
 from ela.features import landmark_table, prepare_visits
 from ela.proact import build_visits
-from ela.processed import build_visits_processed
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     src = ap.add_mutually_exclusive_group()
-    src.add_argument("--data-dir", type=Path, default=PROACT_DIR, help="CSV originals de PRO-ACT")
+    src.add_argument("--data-dir", type=Path, default=PROACT_PROCESSED_DIR,
+                     help="CSV originals de PRO-ACT o dades netejades (es detecta sol)")
     src.add_argument("--processed", type=Path, metavar="DIR",
-                     help="dades netejades (subjects.csv i visits_long.csv), en lloc de --data-dir")
+                     help="dades netejades; com --data-dir, però els resultats van a la font proact_clean")
     src.add_argument("--synthetic", action="store_true", help="usa dades sintètiques (no reals!)")
     ap.add_argument("--n-synthetic", type=int, default=1500)
     ap.add_argument("--events", nargs="+", default=["peg", "niv", "death"])
     ap.add_argument("--horizons", nargs="+", type=float, default=[6, 12])
     ap.add_argument("--no-survival", action="store_true")
-    ap.add_argument("--impute-all", action=argparse.BooleanOptionalAction, default=None,
+    ap.add_argument("--impute-all", action=argparse.BooleanOptionalAction, default=True,
                     help="l'XGBoost també rep les dades imputades amb la mediana de cada fold, sense NaN "
-                         "(per defecte, només amb --processed)")
+                         "(per defecte sí; --no-impute-all per comparar)")
     ap.add_argument("--label", help="etiqueta de l'execució a l'historial (vegeu compare_runs.py)")
     args = ap.parse_args()
-    impute_all = bool(args.processed) if args.impute_all is None else args.impute_all
+    impute_all = args.impute_all
     run = history.new_run("run_pipelines", args.label)
     run["impute_all"] = impute_all
     print(f"XGBoost {'amb imputació (mediana de cada fold)' if impute_all else 'amb els NaN tal com són'}")
@@ -52,8 +52,7 @@ def main() -> None:
         data_dir = write(RAW / "proact_synthetic", n=args.n_synthetic)
         print(f"⚠ Dades SINTÈTIQUES a {data_dir}: els resultats no tenen cap valor clínic.")
 
-    visits = prepare_visits(build_visits_processed(args.processed) if args.processed
-                            else build_visits(data_dir))
+    visits = prepare_visits(build_visits(args.processed or data_dir))
     print(f"{len(visits)} visites, {visits['subject_id'].nunique()} pacients")
     PROCESSED.mkdir(parents=True, exist_ok=True)
     visits.to_parquet(PROCESSED / f"{source}_visits.parquet", index=False)

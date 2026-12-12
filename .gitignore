@@ -42,3 +42,6 @@ models/
 *.zip
 *.tar.gz
 *.7z
+
+# Figures amb IDs de pacients de PRO-ACT (dades a nivell de pacient: no es poden compartir)
+reports/**/patient_*.png

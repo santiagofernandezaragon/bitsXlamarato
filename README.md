@@ -24,7 +24,7 @@ streamlit run app/streamlit_app.py
 
 ```bash
 python scripts/run_pipelines.py --synthetic   # sense dades reals: genera PRO-ACT sintètic i ho executa tot
-python scripts/run_pipelines.py               # amb les dades reals a data/raw/proact/
+python scripts/run_pipelines.py               # amb les dades netejades de data/proact_processed/
 python scripts/run_pipelines.py --processed DIR   # dades ja netejades (subjects.csv i visits_long.csv)
 python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
 ```
@@ -80,16 +80,16 @@ python scripts/run_dynamic.py --synthetic     # o sense --synthetic amb PRO-ACT 
   amb el seu pendent i canvi recent als dinàmics. Els dies de la mesura feta servir queden a
   `fvc_pct_days` i `weight_kg_days` per poder-ho auditar.
 
-## Dades netejades (`--processed`)
+## Dades netejades
 
-`run_pipelines.py` i `run_dynamic.py` accepten `--processed DIR` amb les sortides de `src/cleaning`.
-El carregador (`processed.py`) retorna la mateixa taula que `proact.build_visits`. Els resultats van a una
-font a part, `proact_clean` (`reports/proact_clean/`, `models/proact_clean/`, amb historial propi), i no
-sobreescriuen els de les dades originals (`proact`).
+`proact.build_visits` detecta sol si una carpeta té les sortides de `src/cleaning` (`visits_long.csv` i
+`subjects.csv`) o els CSV originals. Tots els scripts busquen per defecte a `data/proact_processed/`;
+`--data-dir DIR` ho canvia. A `run_pipelines.py` i `run_dynamic.py`, `--processed DIR` fa el mateix però desa
+a una font a part, `proact_clean` (`reports/proact_clean/`, `models/proact_clean/`, amb historial propi).
 
-- **Ítem 5**: aquestes dades no porten el 5b, així que `q5a` és buit quan ja hi ha gastrostomia. Es
-  demanen els 12 ítems, però `q5a` pot faltar si el dia de la visita és >= `gast_time`; si no,
-  perdríem justament les visites on es veu la PEG.
+- **Data de la gastrostomia**: 5b respost I 5a buit, o esdeveniment advers. Algun assaig omple totes dues
+  caselles a tothom, i comptar-ho com a PEG donava un terç de falsos positius entre les PEG per 5b a
+  6 mesos. Si hi ha l'ALSFRS original a `datasets/`, la data en surt directament; si no, de `gast_time`.
 - **Fuita de l'ítem 5**: els models de PEG i de "què arriba primer" no fan servir l'ítem 5 ni res que
   en depengui (`fine_motor_wo_q5`, `alsfrs_wo_peg` i `alsfrs_wo_both` el descompten).
 - **Mesures**: FVC, pes i la resta són l'última mesura **anterior** o del mateix dia (com a molt 92 dies
@@ -103,11 +103,8 @@ sobreescriuen els de les dades originals (`proact`).
   ```bash
   python scripts/clean_proact.py --src DIR_AMB_F_PROACT_CSV --out DIR_NOU
   ```
-- **Ítem 5b**: només indica gastrostomia si el 5a és buit. Algun assaig omple totes dues caselles a
-  tothom; comptar-ho com a PEG donava un terç de falsos positius entre les PEG per 5b a 6 mesos.
-- **Valors que falten**: amb `--processed`, l'XGBoost rep les dades imputades amb la mediana de cada fold,
-  com la logística (`--no-impute-all` ho desactiva; `--impute-all` ho activa amb les altres fonts). Sense
-  això aprenia de quines variables falten, cosa que pot identificar l'assaig. `diagnostic_delay_months`
+- **Valors que falten**: l'XGBoost rep les dades imputades amb la mediana de cada fold, com la logística
+  (`--no-impute-all` ho desactiva, per comparar). Sense això aprenia de quines variables falten, cosa que pot identificar l'assaig. `diagnostic_delay_months`
   només s'usa per a la mort. `python scripts/check_missing.py --processed DIR` mostra, en recomptes
   agregats, com es relacionen els buits amb la PEG i amb `gast_source`.
 - El carregador imprimeix recomptes agregats. Mireu-los abans d'interpretar els resultats.
@@ -148,7 +145,10 @@ src/ela/
   alsfrs.py       ítems canònics, subescales, total, ΔFS, pendent per pacient
   staging.py      King's i MiToS des de l'ALSFRS-R + temps fins a fita
   proact.py       càrrega i harmonització de PRO-ACT  (⚠ verificar noms de columnes)
-  processed.py    càrrega de PRO-ACT ja netejat per src/cleaning (--processed)
+  api.py          predicció per a l'app (Contracte B): probabilitats, semàfor i variables clau
+  benchmark.py    comparació de models (naïf, Lizio, dinàmics) amb els mateixos folds
+  metrics.py      AUC, calibratge, Brier i corbes de decisió, amb bootstrap per pacient
+  validation.py   validació interna-externa i sensibilitat de les etiquetes
   voc_als.py      metadades i índex d'àudios de VOC-ALS (⚠ verificar noms)
   voice.py        característiques acústiques: jitter, shimmer, HNR, F0, ritme /pa-ta-ka/, eGeMAPS
   evaluation.py   CV agrupada per pacient, dataset landmark amb horitzó, IC bootstrap
@@ -162,6 +162,9 @@ src/ela/
 scripts/run_pipelines.py
 scripts/run_dynamic.py
 scripts/compare_runs.py
+scripts/check_missing.py
+scripts/run_benchmark.py
+scripts/run_validation.py
 scripts/extract_voice_features.py
 app/streamlit_app.py
 notebooks/        EDA i experiments (nom: NN_autor_tema.ipynb)

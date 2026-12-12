@@ -107,6 +107,6 @@ def test_processed_runs_go_to_their_own_source(script, tmp_path, monkeypatch):
     assert [p.name for p in (tmp_path / "REPORTS").iterdir()] == ["proact_clean"]
     assert [p.name for p in (tmp_path / "MODELS").iterdir()] == ["proact_clean"]
     [entry] = history.load(tmp_path / "REPORTS" / "proact_clean" / history.FILENAME)
-    assert entry["impute_all"] is True                          # per defecte amb --processed
+    assert entry["impute_all"] is True                          # per defecte
     if script == "run_pipelines":
         assert [p.name for p in (tmp_path / "PROCESSED").iterdir()] == ["proact_clean_visits.parquet"]

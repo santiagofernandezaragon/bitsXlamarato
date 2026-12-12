@@ -28,7 +28,7 @@ from sklearn.base import clone
 from sklearn.metrics import brier_score_loss, roc_auc_score
 
 from .evaluation import bootstrap_ci, group_folds, horizon_labels
-from .features import event_times, features_for
+from .features import GRACE_MONTHS, event_times, features_for  # noqa: F401 (validation.py el fa servir)
 from .risk import make_models
 
 ID, T = "subject_id", "months_from_onset"
@@ -67,7 +67,7 @@ def _auc(y, p, w=None):
 
 
 def run(v: pd.DataFrame, event: str = "peg", horizon: float = 6,
-        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = False) -> DynamicResult:
+        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = True) -> DynamicResult:
     data = dynamic_dataset(v, event, horizon, features)
     feats = [c for c in data.columns if c not in {ID, "_t", "target", "weight"}]
     X, y, w, groups = data[feats], data["target"], data["weight"], data[ID]

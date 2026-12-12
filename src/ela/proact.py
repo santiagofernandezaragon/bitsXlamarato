@@ -1,7 +1,8 @@
 """Càrrega i harmonització de PRO-ACT.
 
 Esperem els CSV de PRO-ACT a data/raw/proact/ (o a --data-dir): ALSFRS, ALSHISTORY,
-DEATHDATA, DEMOGRAPHICS i, opcionals, FVC i VITALSIGNS. Els noms de fitxers i columnes que fem servir aquí són
+DEATHDATA, DEMOGRAPHICS i, opcionals, FVC i VITALSIGNS. També s'accepta l'exportació netejada
+de src/cleaning (`build_visits_processed`). Els noms de fitxers i columnes que fem servir aquí són
 els de la distribució pública habitual de PRO-ACT.
 !!! VERIFICAR-HO quan arribin les dades: si canvien, només cal tocar els
     diccionaris COLMAP_* d'aquest fitxer.
@@ -18,6 +19,7 @@ import pandas as pd
 
 from .alsfrs import ITEMS, add_scores
 from .config import PROACT_DIR
+from .features import GRACE_MONTHS
 
 DAYS_PER_MONTH = 30.44
 
@@ -258,6 +260,177 @@ def add_measurements(visits: pd.DataFrame, base: Path = PROACT_DIR, verbose: boo
     return v
 
 
+def is_processed(base: Path) -> bool:
+    """True si `base` conté l'exportació netejada (visits_long.csv + subjects.csv)."""
+    return (Path(base) / "visits_long.csv").exists() and (Path(base) / "subjects.csv").exists()
+
+
+# Exportació netejada (data/proact_processed): noms d'ítems -> noms canònics
+COLMAP_PROCESSED_ITEMS = {
+    "q1": "q1_speech", "q2": "q2_salivation", "q3": "q3_swallowing", "q4": "q4_handwriting",
+    "q5a": "q5_cutting", "q6": "q6_dressing", "q7": "q7_turning", "q8": "q8_walking",
+    "q9": "q9_stairs", "q10": "q10_old_alsfrs_respiratory",
+    "r_1": "q10_dyspnea", "r_2": "q11_orthopnea", "r_3": "q12_resp_insufficiency",
+}
+# Mesures que no es prenen a cada visita de l'ALSFRS: s'arrosseguen des del passat
+CARRY_FORWARD = ["fvc_pct", "weight_kg", "bmi"]
+CARRY_FORWARD_MAX_DAYS = 92   # com a molt ~3 mesos d'antiguitat
+
+
+def _carry_forward(df: pd.DataFrame, cols: list[str], max_days: float) -> pd.DataFrame:
+    """Omple cada fila amb l'últim valor ANTERIOR o igual del pacient (mai del futur).
+
+    També afegeix `<col>_days`, el dia de la mesura feta servir (els pendents el necessiten).
+    """
+    df = df.sort_values(["subject_id", "delta_days"]).copy()
+    g = df.groupby("subject_id", sort=False)
+    for c in cols:
+        when = df["delta_days"].where(df[c].notna())
+        last_val, last_when = g[c].ffill(), when.groupby(df["subject_id"]).ffill()
+        recent = df["delta_days"] - last_when <= max_days
+        df[c], df[f"{c}_days"] = last_val.where(recent), last_when.where(recent)
+    return df
+
+
+def _has_alsfrs(d: Path) -> bool:
+    """Hi ha l'ALSFRS original de debò? Sense `git lfs pull`, els CSV de datasets/ són punters de text."""
+    files = sorted(p for p in d.glob("*.csv") if "alsfrs" in p.name.lower()) if d.is_dir() else []
+    if not files:
+        return False
+    with files[0].open(encoding="utf-8-sig") as f:
+        return "subject_id" in f.readline().lower()
+
+
+def gastrostomy_times(base: Path, raw_dirs: tuple[Path, ...] | None = None) -> pd.Series | None:
+    """Primer dia (relatiu al dia 0) amb gastrostomia confirmada, per pacient.
+
+    Mínim entre:
+      - la primera visita de l'ALSFRS ORIGINAL amb l'ítem 5b respost i el 5a buit (la definició
+        del repte; el 5b amb el 5a també respost sol ser un valor de farciment de l'assaig), i
+      - el primer esdeveniment advers de gastrostomia d'events.csv (si hi és).
+    Retorna None si no troba l'ALSFRS original: llavors es fa servir subjects.gast_time.
+    """
+    from .config import PROACT_RAW_FILES
+    raw_dirs = (PROACT_RAW_FILES, PROACT_DIR) if raw_dirs is None else raw_dirs
+    src = next((Path(d) for d in raw_dirs if _has_alsfrs(Path(d))), None)
+    if src is None:
+        print("[proact] AVÍS: no trobo l'ALSFRS original; uso subjects.gast_time. Només és correcte si "
+              "l'exportació s'ha generat amb el src/cleaning actual (5b respost I 5a buit)")
+        return None
+    cols = {"subject_id": "subject_id", "alsfrs_delta": "days",
+            "q5a_cutting_without_gastrostomy": "q5a", "q5b_cutting_with_gastrostomy": "q5b"}
+    a = _read("ALSFRS", src, cols)
+    a = a.apply(pd.to_numeric, errors="coerce")
+    q5b = a[a["q5b"].notna() & a["q5a"].isna()].groupby("subject_id")["days"].min()
+    times = [q5b]
+    ev = Path(base) / "events.csv"
+    if ev.exists():
+        e = pd.read_csv(ev, usecols=["subject_id", "delta_days"])
+        times.append(e.groupby("subject_id")["delta_days"].min())
+    out = pd.concat(times, axis=1).min(axis=1)
+    out.index.name = "subject_id"
+    print(f"[proact] gastrostomia: {len(out)} pacients (5b sense 5a a {src.name}/ + esdeveniments adversos)")
+    return out
+
+
+def _read_processed(path: Path, columns: set[str]) -> pd.DataFrame:
+    """Només les columnes que fem servir: ni laboratori ni res que no sigui al Contracte A."""
+    return pd.read_csv(path, usecols=lambda c: c in columns, low_memory=False)
+
+
+def build_visits_processed(base: Path, only_alsfrs_r: bool = True, verbose: bool = True,
+                           raw_dirs: tuple[Path, ...] | None = None) -> pd.DataFrame:
+    """Com `build_visits`, però per a l'exportació netejada (visits_long.csv + subjects.csv).
+
+    - q5b no hi és (anti-fuita): la gastrostomia es data amb `gastrostomy_times` (5b respost
+      SENSE 5a a l'ALSFRS original, o esdeveniment advers d'events.csv), i NO amb
+      subjects.gast_time, que compta el 5b encara que el 5a també estigui respost.
+    - Totals i subescales es RECALCULEN a partir dels ítems: el total exportat inclou el valor
+      amagat de q5b quan falta q5a.
+    - fvc_pct, pes i IMC es prenen de l'última mesura anterior (<= 3 mesos), també de files
+      sense ALSFRS; weight_change_pct = canvi respecte al primer pes del pacient.
+    - Una gastrostomia amb data posterior a l'última visita no es veu a cap fila: la data queda a
+      `gastrostomy_months_from_onset` perquè `features.event_times` la pugui comptar.
+
+    raw_dirs: on buscar l'ALSFRS original (vegeu `gastrostomy_times`); () = no buscar-lo.
+    """
+    base = Path(base)
+    v = _read_processed(base / "visits_long.csv", {
+        "subject_id", "delta_days", "height_cm", "fvc_pct_days", "weight_kg_days",
+        *COLMAP_PROCESSED_ITEMS, *CARRY_FORWARD})
+    s = _read_processed(base / "subjects.csv", {
+        "subject_id", "onset_delta", "diagnosis_delta", "site_of_onset", "age", "sex",
+        "died", "death_days", "gast_time"})
+    n_raw = len(v)
+
+    if "fvc_pct_days" not in v:   # exportacions noves ja ho fan (amb *_days <= visita, <= 92 dies)
+        print("[proact] AVÍS: exportació generada amb la versió antiga de src/cleaning: hi pot haver mesures "
+              "fins a 15 dies posteriors a la visita. Torna-la a generar amb scripts/clean_proact.py")
+        v = _carry_forward(v, [c for c in CARRY_FORWARD if c in v], CARRY_FORWARD_MAX_DAYS).drop(
+            columns="bmi_days", errors="ignore")
+    v = v.sort_values(["subject_id", "delta_days"])
+    if {"weight_kg", "height_cm"} <= set(v.columns):     # l'alçada sol constar només a la visita basal
+        h_m = v.groupby("subject_id")["height_cm"].transform("first") / 100
+        v["bmi"] = v.get("bmi", pd.Series(np.nan, index=v.index)).fillna(v["weight_kg"] / h_m ** 2)
+    v = v.drop(columns="height_cm", errors="ignore")
+    if "weight_kg" in v:
+        first_w = v.groupby("subject_id")["weight_kg"].transform("first")
+        v["weight_change_pct"] = 100 * (v["weight_kg"] - first_w) / first_w
+
+    v = v.rename(columns=COLMAP_PROCESSED_ITEMS).rename(columns={"delta_days": "days"})
+    v = v.drop(columns=[c for c in v.columns if c == "alsfrs_r_total" or c.endswith("_subscore")])
+    for c in ITEMS:
+        if c not in v:
+            v[c] = np.nan
+    v["is_alsfrs_r"] = v[["q10_dyspnea", "q11_orthopnea", "q12_resp_insufficiency"]].notna().all(axis=1)
+    has_alsfrs = v[ITEMS + ["q10_old_alsfrs_respiratory"]].notna().any(axis=1)
+    v = v[v["is_alsfrs_r"]] if only_alsfrs_r else v[has_alsfrs]
+    v = add_scores(v)
+
+    subj = s.rename(columns={"onset_delta": "onset_days", "diagnosis_delta": "diagnosis_days"})
+    keep = ["subject_id", "onset_days", "diagnosis_days", "site_of_onset", "age", "sex",
+            "died", "death_days", "gast_time"]
+    v = v.merge(subj[[c for c in keep if c in subj]], on="subject_id", how="left", validate="many_to_one")
+
+    gt = gastrostomy_times(base, raw_dirs)
+    if gt is not None:
+        v = v.drop(columns=["gast_time"]).merge(gt.rename("gast_time"), on="subject_id", how="left")
+    v["gastrostomy"] = (v["days"] >= v["gast_time"]).where(v["gast_time"].notna(), False).astype(bool)
+    v["died"] = v["died"].astype(str).str.strip().str.lower().isin({"true", "1", "1.0", "yes", "y"})
+    v["months_from_onset"] = (v["days"] - v["onset_days"]) / DAYS_PER_MONTH
+    v["death_months_from_onset"] = (v["death_days"] - v["onset_days"]) / DAYS_PER_MONTH
+    v["gastrostomy_months_from_onset"] = (v["gast_time"] - v["onset_days"]) / DAYS_PER_MONTH
+    _check_gastrostomies(v)
+    if verbose:
+        _report_processed(v, n_raw)
+    v = v.drop(columns=["gast_time"])
+    return v.sort_values(["subject_id", "months_from_onset"]).reset_index(drop=True)
+
+
+def _check_gastrostomies(v: pd.DataFrame) -> None:
+    """Avisa si gast_time encara compta el 5b quan el 5a també està respost (exportacions antigues)."""
+    first = v[v["days"].eq(v["gast_time"])]
+    share = first["q5_cutting"].notna().mean() if len(first) else 0.0
+    if share > 0.05:
+        print(f"[proact] ⚠ GASTROSTOMIES FALSES: al {share:.0%} de les visites amb la primera gastrostomia també hi ha "
+              "el 5a. Els resultats de PEG no són vàlids: torna a generar les dades amb scripts/clean_proact.py")
+
+
+def _report_processed(v: pd.DataFrame, n_raw: int) -> None:
+    """Recomptes agregats per detectar problemes de les dades (cap valor de pacient)."""
+    g = v.groupby("subject_id")
+    last, gast = g["days"].max(), g["gast_time"].first()
+    late = gast > last
+    print(f"[proact] {n_raw} files -> {len(v)} visites amb ALSFRS-R de {v['subject_id'].nunique()} pacients "
+          f"({v.loc[v['onset_days'].notna(), 'subject_id'].nunique()} amb data d'inici de símptomes)")
+    print(f"[proact] gastrostomia visible en alguna visita: {v.loc[v['gastrostomy'], 'subject_id'].nunique()} "
+          f"pacients; posterior a l'última visita: {int(late.sum())}, dels quals "
+          f"{int((late & (gast <= last + GRACE_MONTHS * DAYS_PER_MONTH)).sum())} compten com a PEG "
+          f"(<= {GRACE_MONTHS:g} mesos)")
+    print("[proact] " + "; ".join(f"{c}: present a {v[c].notna().mean():.0%} de les visites"
+                                  for c in ("fvc_pct", "weight_change_pct", "bmi") if c in v))
+
+
 def build_visits(base: Path = PROACT_DIR, only_alsfrs_r: bool = True,
                  measurements: bool = True, verbose: bool = True) -> pd.DataFrame:
     """Taula de visites amb temps des de l'inici de símptomes i dades del pacient.
@@ -265,7 +438,11 @@ def build_visits(base: Path = PROACT_DIR, only_alsfrs_r: bool = True,
     Columnes clau: subject_id, months_from_onset, items ALSFRS-R, scores, gastrostomy,
     site_of_onset, age, sex, died, death_months_from_onset
     i, si hi ha els fitxers FVC i VitalSigns, fvc_pct, weight_change_pct i bmi.
+    Accepta els CSV originals de PRO-ACT o l'exportació netejada (`is_processed`).
     """
+    if is_processed(base):
+        print(f"[proact] exportació netejada a {base}")
+        return build_visits_processed(base, only_alsfrs_r, verbose)
     visits = load_alsfrs(base)
     if only_alsfrs_r:
         visits = visits[visits["is_alsfrs_r"]]

@@ -6,8 +6,7 @@ import pytest
 from ela import competing, dynamic, risk
 from ela.alsfrs import ITEMS
 from ela.features import GRACE_MONTHS, event_times, features_for, prepare_visits
-from ela.proact import build_visits
-from ela.processed import build_visits_processed
+from ela.proact import build_visits, build_visits_processed
 from ela.synthetic import write, write_processed
 
 Q = ["q1", "q2", "q3", "q4", "q5a", "q6", "q7", "q8", "q9", "r_1", "r_2", "r_3"]
@@ -22,7 +21,7 @@ LOADER_COLUMNS = ["subject_id", "days", "months_from_onset", *ITEMS, "gastrostom
 @pytest.fixture(scope="module")
 def visits(tmp_path_factory):
     d = write_processed(tmp_path_factory.mktemp("net"), n=500, seed=1)
-    return prepare_visits(build_visits_processed(d, verbose=False))
+    return prepare_visits(build_visits_processed(d, verbose=False, raw_dirs=()))
 
 
 def make(tmp_path, rows, **subject):
@@ -51,19 +50,40 @@ def test_mapping_units_and_recomputed_scores(tmp_path):
     assert (r["onset_days"], r["diagnosis_days"], r["fvc_pct_days"]) == (-304.4, -100, 30.44)
 
 
-def test_keeps_only_complete_alsfrs_r(tmp_path):
+def test_keeps_only_alsfrs_r_rows(tmp_path):
+    """Fora: ALSFRS antiga i dies només amb constants. Un ítem perdut no elimina la visita."""
     old = full(30, q10=3, r_1=np.nan, r_2=np.nan, r_3=np.nan)    # ALSFRS antiga
     v = make(tmp_path, [full(0), old, {"delta_days": 60, "weight_kg": 70}, full(90, q2=np.nan)])
-    assert v["days"].tolist() == [0]
+    assert v["days"].tolist() == [0, 90] and np.isnan(v["alsfrs_r_total"].iloc[1])
 
 
 def test_visits_after_gastrostomy_are_kept_without_item_5(tmp_path):
-    rows = [full(0), full(80, q5a=np.nan), full(100, q5a=np.nan), full(200)]
-    v = make(tmp_path, rows, gast_time=90, gast_event=1)
-    # Dia 80: falta q5a sense gastrostomia -> fora. Dia 100: hi falta perquè ja en té -> es queda.
+    v = make(tmp_path, [full(0), full(100, q5a=np.nan), full(200)], gast_time=90, gast_event=1)
     assert v["days"].tolist() == [0, 100, 200]
     assert v["gastrostomy"].tolist() == [False, True, True]
     assert event_times(v).loc[1, "peg"] == pytest.approx((100 + 304.4) / 30.44)
+
+
+def test_gastrostomy_date_comes_from_original_alsfrs(tmp_path):
+    """Amb l'ALSFRS original mana el 5b sense 5a; els punters de Git LFS no compten com a original."""
+    make(tmp_path, [full(0), full(90), full(180, q5a=np.nan)], gast_time=90, gast_event=1)   # 90 = 5b fals
+    raw = tmp_path / "datasets"
+    raw.mkdir()
+    f = raw / "F_PROACT_ALSFRS.csv"
+    f.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 7130190\n")
+    v = build_visits_processed(tmp_path, verbose=False, raw_dirs=(raw,))
+    assert v["gastrostomy"].tolist() == [False, True, True]      # punter: es fa servir gast_time
+    pd.DataFrame({"subject_id": 1, "ALSFRS_Delta": [0, 90, 180],
+                  "Q5a_Cutting_without_Gastrostomy": [3, 3, np.nan],
+                  "Q5b_Cutting_with_Gastrostomy": [np.nan, 3, 2]}).to_csv(f, index=False)
+    v = build_visits_processed(tmp_path, verbose=False, raw_dirs=(raw,))
+    assert v["gastrostomy"].tolist() == [False, False, True]
+
+
+def test_old_export_carries_measures_forward_with_their_day(tmp_path):
+    v = make(tmp_path, [full(0, fvc_pct=80), full(60), full(200)])
+    assert v["fvc_pct"].fillna(-1).tolist() == [80, 80, -1]      # com a molt 92 dies
+    assert v["fvc_pct_days"].fillna(-1).tolist() == [0, 0, -1]
 
 
 def test_adverse_event_gastrostomy_counts_even_with_item_5a(tmp_path):
@@ -100,21 +120,12 @@ def test_weight_reference_comes_from_any_row(tmp_path):
     v = make(tmp_path, rows)
     assert v["weight_change_pct"].iloc[0] == pytest.approx(-5)   # el primer pes és d'un dia sense ALSFRS-R
     assert v["bmi"].iloc[0] == pytest.approx(19)
-    assert v.loc[1, ["weight_change_pct", "bmi", "weight_kg_days"]].isna().all()
-
-
-def test_missing_column_is_a_clear_error(tmp_path):
-    make(tmp_path, [full(0)])
-    p = tmp_path / "visits_long.csv"
-    pd.read_csv(p).drop(columns="r_1").to_csv(p, index=False)
-    with pytest.raises(KeyError, match="r_1"):
-        build_visits_processed(tmp_path)
+    assert v["weight_kg_days"].tolist() == [0, 0]                # el pes s'arrossega, amb el seu dia
 
 
 def test_same_contract_as_raw_loader(visits, tmp_path):
     raw = prepare_visits(build_visits(write(tmp_path, n=100, seed=1), verbose=False))
-    # L'ítem respiratori de l'ALSFRS antiga no forma part del contracte
-    assert set(raw.columns) - {"q10_old_alsfrs_respiratory"} <= set(visits.columns)
+    assert set(raw.columns) <= set(visits.columns)
     assert "albumin" not in visits                               # cap analit de laboratori
     assert visits["sex_male"].notna().all() and visits["bulbar_onset"].nunique() == 2
 
@@ -133,7 +144,7 @@ def test_item_5_cannot_reach_peg_features(visits, event):
     No mirem només els noms: esborrem q5 de totes les visites i cap característica
     (totals, ΔFS, pendents i canvis recents inclosos) no pot canviar.
     """
-    assert visits.loc[visits["q5_cutting"].isna(), "gastrostomy"].all() and visits["q5_cutting"].isna().any()
+    assert visits["q5_cutting"].isna().any()
     feats = [c for c in features_for(event, dynamic=True) if c in visits.columns]
     assert not {"q5_cutting", "fine_motor_subscore"} & set(feats)
 

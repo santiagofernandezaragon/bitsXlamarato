@@ -1,0 +1,26 @@
+Interpretació
+
+1. Per a la PEG, el salt d'XGBoost amb les dades netejades és un artefacte i no s'ha de presentar.
+
+AUC a 6 mesos, comparant les dades sense netejar (proact_mn5, sense FVC ni pes) amb les netejades (proact_processed_mn5):
+
+PEG 6 m	sense netejar	netejades
+lizio	0,83	0,80
+dynamic_logistic	0,85	0,82
+dynamic_xgboost	0,85	0,90
+
+En afegir FVC i pes, el model logístic i el de Lizio empitjoren i només millora XGBoost. Les possibles causes són dues, i les dues apunten a errors de dades, no a senyal clínic:
+
+L'etiqueta de PEG no està ben feta a la neteja. El mateix commit d'en Santi ho avisa: gast_time compta l'ítem 5b fins i tot quan també hi ha resposta al 5a, i això afecta 204 pacients amb gastrostomia no confirmada. Una etiqueta amb soroll fa baixar els models lineals.
+XGBoost aprofita les dades que falten. Al gràfic SHAP de la PEG, els punts grisos (valor absent) de weight_change_pct, diagnostic_delay_months, delta_fs_wo_peg i fvc_pct empenyen fort cap a "PEG". El model logístic substitueix els buits per la mediana i no ho pot fer. Que falti el pes depèn segurament de l'assaig o de la neteja, no del pacient, així que a la consulta això no funcionaria.
+
+2. Per a la VNI, els resultats són creïbles i l'FVC hi aporta el que s'esperava. El model respiratori equivalent al de Lizio passa de 0,69 a 0,75 a 6 mesos, i el dinàmic logístic de 0,73 a 0,77. El calibratge és molt bo, amb pendents entre 0,95 i 1,0. La definició de VNI no ha canviat amb la neteja, cosa que reforça que la millora és real.
+
+3. Els resultats clínics ja serveixen per al pitch:
+
+Temps mitjà fins a la PEG: 11 mesos amb inici bulbar i 27 amb inici espinal. Per a la VNI les diferències són menors: 16 mesos davant de 20.
+Quin desenllaç arriba primer: en conjunt, la VNI arriba primer més sovint (40 % a 24 mesos, davant del 22 % per a la PEG). En inici bulbar és a l'inrevés: 50 % PEG primer i 27 % VNI primer. Aquesta heterogeneïtat és justament la tesi del repte.
+"La respiració arriba abans que la nutrició?": el model dinàmic l'encerta amb una AUC de 0,79 (logístic) o 0,85 (XGBoost, a revisar pel mateix motiu del punt 1).
+Comparació amb Lizio: el model dinàmic logístic el supera sempre, per poc però amb intervals que no se solapen a 3 mesos. Lizio publicava 0,91; aquí dona 0,80–0,83. És coherent amb el que explicava la xerrada: una població d'assajos clínics no és la mateixa que una cohort clínica.
+
+4. El semàfor de l'API té els llindars mal ajustats. La probabilitat real que la PEG sigui el primer desenllaç en 6 mesos és del 7,6 %, i la de la VNI de l'11 %. Amb el llindar de 0,30 que vaig posar, quasi ningú sortiria en ambre.

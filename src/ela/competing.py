@@ -105,7 +105,7 @@ def dynamic_first_dataset(v: pd.DataFrame, horizon: float, features: list[str] |
     return out.reset_index(drop=True)
 
 
-def _models(impute_all: bool = False) -> dict:
+def _models(impute_all: bool = True) -> dict:
     """Com `risk.make_models`, però multiclasse."""
     from xgboost import XGBClassifier
     xgb = XGBClassifier(n_estimators=300, max_depth=3, learning_rate=0.05, subsample=0.8,
@@ -114,6 +114,7 @@ def _models(impute_all: bool = False) -> dict:
     return {
         "logistic": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                                   LogisticRegression(max_iter=2000)),
+        # Imputació igual que la logística: que falti una dada no ha de ser senyal (vegeu risk.py)
         "xgboost": impute_median(xgb) if impute_all else xgb,
     }
 
@@ -136,10 +137,11 @@ class CompetingResult:
     metrics: dict = field(default_factory=dict)
     oof: pd.DataFrame | None = None
     models: dict = field(default_factory=dict)
+    base_risk: dict = field(default_factory=dict)   # risc mitjà (pesos per pacient): referència del semàfor
 
 
 def run_dynamic(v: pd.DataFrame, horizon: float = 12, features: list[str] | None = None,
-                n_splits: int = 5, min_class_size: int = 20, impute_all: bool = False) -> CompetingResult:
+                n_splits: int = 5, min_class_size: int = 20, impute_all: bool = True) -> CompetingResult:
     data = dynamic_first_dataset(v, horizon, features)
     # Classes massa petites (p.ex. 'PEG i VNI alhora') -> fora, i ho diem
     counts = data["target"].value_counts()
@@ -155,6 +157,9 @@ def run_dynamic(v: pd.DataFrame, horizon: float = 12, features: list[str] | None
 
     res = CompetingResult(horizon, [int(c) for c in classes], len(data), groups.nunique(),
                           {OUTCOMES[int(c)]: int(n) for c, n in data["target"].value_counts().items()}, feats)
+    share = lambda k: float(np.average(data["target"] == k, weights=w))
+    both = share(4) / 2              # 'PEG i VNI alhora' es reparteix com a l'API
+    res.base_risk = {"peg": share(1) + both, "niv": share(2) + both, "death": share(3)}
     oof = data[[ID, "_t"]].rename(columns={"_t": T}).assign(target=data["target"], visit_idx=data.get("visit_idx", 0))
     for name, model in _models(impute_all).items():
         P = np.zeros((len(y), len(classes)))
@@ -226,6 +231,7 @@ def save_report(fe: pd.DataFrame, res: CompetingResult | None, out_dir: Path,
     if res is not None:
         report["dynamic_model"] = {"horizon_months": res.horizon, "n_rows": res.n_rows,
                                    "n_patients": res.n_patients, "class_counts": res.class_counts,
+                                   "base_risk": res.base_risk,
                                    "features": res.features, "models": res.metrics}
         if example_visits is not None:
             ev = event_times(example_visits)
@@ -247,7 +253,7 @@ def save_report(fe: pd.DataFrame, res: CompetingResult | None, out_dir: Path,
             import joblib
             Path(model_dir).mkdir(parents=True, exist_ok=True)
             joblib.dump({"models": res.models, "classes": res.classes, "features": res.features,
-                         "horizon": res.horizon, "metrics": res.metrics},
+                         "horizon": res.horizon, "metrics": res.metrics, "base_risk": res.base_risk},
                         Path(model_dir) / f"competing_{int(res.horizon)}m.joblib")
 
     (out / "metrics.json").write_text(json.dumps(report, indent=2, default=float))

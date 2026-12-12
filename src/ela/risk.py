@@ -34,10 +34,10 @@ def impute_median(model):
                          .set_output(transform="pandas"), model)
 
 
-def make_models(impute_all: bool = False) -> dict:
+def make_models(impute_all: bool = True) -> dict:
     """Logística (sempre imputada) i XGBoost.
 
-    impute_all: l'XGBoost també rep les dades imputades, sense NaN. Si no, aprèn del fet que una
+    impute_all: l'XGBoost també rep les dades imputades, sense NaN (per defecte). Amb False aprèn del fet que una
     variable FALTI, i a PRO-ACT això pot identificar l'assaig en lloc de l'estat del pacient.
     """
     from xgboost import XGBClassifier
@@ -48,6 +48,8 @@ def make_models(impute_all: bool = False) -> dict:
     return {
         "logistic": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
                                   LogisticRegression(max_iter=1000)),
+        # Mateixa imputació per mediana que la logística: sense això XGBoost aprèn que "falta el
+        # pes / l'FVC" vol dir PEG, cosa que depèn de l'assaig i no del pacient (interpretacio.txt).
         "xgboost": impute_median(xgb) if impute_all else xgb,
     }
 
@@ -73,7 +75,7 @@ def build_dataset(visits: pd.DataFrame, event: str, horizon: float,
 
 
 def run(visits: pd.DataFrame, event: str = "peg", horizon: float = 6,
-        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = False) -> RiskResult:
+        features: list[str] | None = None, n_splits: int = 5, impute_all: bool = True) -> RiskResult:
     features = features if features is not None else features_for(event)
     data = build_dataset(visits, event, horizon, features)
     feats = [c for c in features if c in data.columns]
@@ -139,8 +141,9 @@ def save_report(res: RiskResult, X_all: pd.DataFrame, out_dir: Path, model_dir: 
         import shap
         Xs = X_all[res.features]
         xgb = res.models["xgboost"]
-        if hasattr(xgb, "steps"):        # --impute-all: SHAP sobre el que rep l'XGBoost, ja imputat
-            Xs, xgb = xgb[:-1].transform(Xs), xgb[-1]
+        if hasattr(xgb, "steps"):           # pipeline imputador + XGBoost: SHAP sobre les dades imputades
+            Xs = pd.DataFrame(xgb[:-1].transform(Xs), columns=res.features, index=Xs.index)
+            xgb = xgb[-1]
         sv = shap.TreeExplainer(xgb).shap_values(Xs)
         shap.summary_plot(sv, Xs, show=False)
         plt.tight_layout(); plt.savefig(out / "shap_summary.png", dpi=150); plt.close()

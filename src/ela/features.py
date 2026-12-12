@@ -169,7 +169,9 @@ def event_times(v: pd.DataFrame, id_col: str = "subject_id") -> pd.DataFrame:
     out["last_visit"] = v.groupby(id_col)[t].max()
     # Gastrostomia amb data coneguda (esdeveniment advers) després de l'última visita: cap visita la
     # mostra. La comptem amb el mateix marge que la mort; més enllà ja no hi ha seguiment.
-    if "gastrostomy_months_from_onset" in v:
+    # Només si la definició de PEG vigent inclou la gastrostomia (validation.py en prova d'altres).
+    counts = bool(peg_condition(pd.DataFrame({"q3_swallowing": [4.0], "gastrostomy": [True]})).iloc[0])
+    if counts and "gastrostomy_months_from_onset" in v:
         g = v.groupby(id_col)["gastrostomy_months_from_onset"].first()
         out["peg"] = out["peg"].fillna(g.where(g <= out["last_visit"] + GRACE_MONTHS))
     return out

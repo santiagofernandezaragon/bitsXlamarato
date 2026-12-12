@@ -12,7 +12,8 @@ import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
 from .config import RANDOM_STATE
-from .features import GRACE_MONTHS, reference_visit
+from . import features
+from .features import reference_visit
 
 
 def group_folds(y: pd.Series, groups: pd.Series, n_splits: int = 5):
@@ -21,6 +22,7 @@ def group_folds(y: pd.Series, groups: pd.Series, n_splits: int = 5):
     return list(cv.split(np.zeros(len(y)), y, groups))
 
 
+# GRACE_MONTHS es llegeix de `features` a cada crida: `validation.definitions` el canvia temporalment
 def horizon_labels(t0: pd.Series, event_time: pd.Series, death_time: pd.Series,
                    last_seen: pd.Series, horizon_months: float) -> tuple[pd.Series, pd.Series]:
     """Target a H mesos i files amb target conegut. Regla única dels models estàtic i dinàmic.
@@ -40,7 +42,7 @@ def horizon_labels(t0: pd.Series, event_time: pd.Series, death_time: pd.Series,
     already = event_time <= t0                       # les comparacions amb NaN donen False
     target = (event_time > t0) & (event_time <= end)
     died_in_window = ((death_time > t0) & (death_time <= end) & ~target
-                      & (death_time <= last_seen + GRACE_MONTHS))
+                      & (death_time <= last_seen + features.GRACE_MONTHS))
     return target, ~already & (target | died_in_window | (last_seen >= end))
 
 
