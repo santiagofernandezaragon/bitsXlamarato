@@ -136,4 +136,5 @@ Conflictes i avisos: el recompte de subjectes varia segons la versió (8.635 el 
 2. Construir un notebook d'exploració: distribució de deltes, cobertura per subjecte, quants subjectes tenen Q5b o Q12 ≤ 3 observats, Kaplan-Meier de cada esdeveniment amb mort com a risc competitiu.
 3. Definir les etiquetes d'esdeveniment amb censura per interval i un script de "feature builder" que, donat un temps de predicció, usi només dades amb delta < aquest temps.
 4. Baseline: Cox amb subescala bulbar + FVC% + IMC + edat + lloc d'inici, split per subjecte; comparar amb el C 0.91 de Lizio 2026 (gastrostomia a 6 mesos).
-5. Diferencial: landmarking dinàmic + model competitiu gastrostomia vs VNI, i un tauler senzill de visualització per visita.
+5. Diferencial: landmarking dinàmic + model competitiu gastrostomia vs VNI, i un tauler senzill de visualització per visita.To continue this session, run: vibe --continue
+Or: vibe --resume b5c0e333
