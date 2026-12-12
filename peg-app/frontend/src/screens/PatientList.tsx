@@ -1,16 +1,24 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiClient, type Patient, type Summary } from "../api";
+import { useAuth } from "../auth";
+import Modal from "../components/Modal";
+import PatientForm from "../components/PatientForm";
+import DoctorForm from "../components/DoctorForm";
 
 const BAND_COLOR: Record<string, string> = {
   low: "bg-green-100 text-green-800", medium: "bg-yellow-100 text-yellow-800", high: "bg-red-100 text-red-800",
 };
 
 export default function PatientList() {
+  const { role } = useAuth();
   const [rows, setRows] = useState<(Patient & { summary?: Summary })[]>([]);
   const [error, setError] = useState("");
+  const [showPatient, setShowPatient] = useState(false);
+  const [showDoctor, setShowDoctor] = useState(false);
+  const [toast, setToast] = useState("");
 
-  useEffect(() => {
+  const load = () =>
     apiClient.patients()
       .then(async (ps) => {
         const withSummary = await Promise.all(
@@ -18,14 +26,37 @@ export default function PatientList() {
         setRows(withSummary);
       })
       .catch((e) => setError(e.message));
-  }, []);
+
+  useEffect(() => { load(); }, []);
 
   return (
     <main className="max-w-4xl mx-auto p-4 sm:p-8">
-      <header className="flex items-center justify-between mb-6">
+      <header className="flex flex-wrap items-center justify-between gap-2 mb-6">
         <h1 className="text-2xl font-bold">Pacients</h1>
-        <Link to="/feedback" className="text-blue-600 hover:underline">Feedback pendent</Link>
+        <div className="flex gap-2">
+          {role === "admin" && (
+            <button onClick={() => setShowDoctor(true)} className="px-3 py-2 border rounded hover:bg-gray-100">
+              + Nou metge
+            </button>
+          )}
+          <button onClick={() => setShowPatient(true)}
+                  className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">
+            + Nou pacient
+          </button>
+          <Link to="/feedback" className="px-3 py-2 text-blue-600 hover:underline">Feedback pendent</Link>
+        </div>
       </header>
+      {toast && <p className="mb-4 text-green-700 bg-green-50 rounded px-3 py-2">{toast}</p>}
+      {showPatient && (
+        <Modal title="Nou pacient" onClose={() => setShowPatient(false)}>
+          <PatientForm onDone={() => { setShowPatient(false); setToast("Pacient creat"); load(); }} />
+        </Modal>
+      )}
+      {showDoctor && (
+        <Modal title="Nou metge" onClose={() => setShowDoctor(false)}>
+          <DoctorForm onDone={() => { setShowDoctor(false); setToast("Metge creat"); }} />
+        </Modal>
+      )}
       {error && <p className="text-red-600">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         {rows.map((p) => {

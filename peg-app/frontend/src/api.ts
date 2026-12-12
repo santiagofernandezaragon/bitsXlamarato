@@ -55,6 +55,10 @@ export const apiClient = {
   logout: () => setToken(null),
   me: () => api<{ id: number; username: string; role: string }>("/auth/me"),
   patients: () => api<Patient[]>("/patients"),
+  createPatient: (body: { code: string; age?: number; sex?: string; onset_site?: string; height_cm?: number }) =>
+    api<Patient>("/patients", { method: "POST", body: JSON.stringify(body) }),
+  createUser: (body: { username: string; password: string; role: string; patient_id?: number }) =>
+    api<{ id: number; username: string; role: string }>("/users", { method: "POST", body: JSON.stringify(body) }),
   patient: (id: number) => api<Patient>(`/patients/${id}`),
   summary: (id: number) => api<Summary>(`/patients/${id}/summary`),
   charts: (id: number) => api<{ patient_id: number; series: ChartPoint[] }>(`/patients/${id}/charts`),
