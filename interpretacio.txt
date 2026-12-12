@@ -1,26 +1,102 @@
 Interpretació
 
-1. Per a la PEG, el salt d'XGBoost amb les dades netejades és un artefacte i no s'ha de presentar.
+Actualitzat el 12/12/2026 amb l'etiqueta de PEG corregida. Substitueix la versió anterior.
+D'on surten les xifres:
+- Comparació de models i intervals de confiança (95 %): reports/proact_newdata_mn5/benchmark_*. Cada pacient hi pesa igual i el bootstrap remostreja pacients. Són les que cal citar.
+- Validació i sensibilitat (punts 5 i 6): scripts/run_validation.py sobre les mateixes dades que "v3 + santi" (reports/proact/validation_*.csv, només local).
+- Temps fins a cada fita i què arriba primer: execució "v3 + santi" (reports/proact_clean, només local).
+Les dues execucions parteixen de neteges fetes per separat i donen gairebé el mateix. Als models dinàmics l'AUC es mou menys de 0,01.
 
-AUC a 6 mesos, comparant les dades sense netejar (proact_mn5, sense FVC ni pes) amb les netejades (proact_processed_mn5):
+1. Per a la PEG, l'avantatge d'XGBoost era un artefacte i ja està corregit.
 
-PEG 6 m	sense netejar	netejades
-lizio	0,83	0,80
-dynamic_logistic	0,85	0,82
-dynamic_xgboost	0,85	0,90
+AUC a 6 mesos del benchmark, abans i després de corregir:
 
-En afegir FVC i pes, el model logístic i el de Lizio empitjoren i només millora XGBoost. Les possibles causes són dues, i les dues apunten a errors de dades, no a senyal clínic:
+PEG 6 m	sense netejar	netejades, etiqueta antiga	etiqueta corregida
+lizio	0,83	0,80	0,84
+dynamic_logistic	0,85	0,82	0,86
+dynamic_xgboost	0,85	0,90	0,86
 
-L'etiqueta de PEG no està ben feta a la neteja. El mateix commit d'en Santi ho avisa: gast_time compta l'ítem 5b fins i tot quan també hi ha resposta al 5a, i això afecta 204 pacients amb gastrostomia no confirmada. Una etiqueta amb soroll fa baixar els models lineals.
-XGBoost aprofita les dades que falten. Al gràfic SHAP de la PEG, els punts grisos (valor absent) de weight_change_pct, diagnostic_delay_months, delta_fs_wo_peg i fvc_pct empenyen fort cap a "PEG". El model logístic substitueix els buits per la mediana i no ho pot fer. Que falti el pes depèn segurament de l'assaig o de la neteja, no del pacient, així que a la consulta això no funcionaria.
+Hi havia dos errors, i els dos estan resolts:
 
-2. Per a la VNI, els resultats són creïbles i l'FVC hi aporta el que s'esperava. El model respiratori equivalent al de Lizio passa de 0,69 a 0,75 a 6 mesos, i el dinàmic logístic de 0,73 a 0,77. El calibratge és molt bo, amb pendents entre 0,95 i 1,0. La definició de VNI no ha canviat amb la neteja, cosa que reforça que la millora és real.
+L'etiqueta de PEG. L'ítem 5b comptava com a gastrostomia encara que el 5a també estigués respost, i en algun assaig s'omplen totes dues caselles a tothom. Ara només compta si el 5a és buit, o si hi ha un esdeveniment advers de gastrostomia. La prevalença a 6 mesos des de la primera visita baixa del 12,8 % al 9,6 %.
+Les dades que falten. XGBoost aprenia de quines variables eren buides, cosa que depèn de l'assaig i no del pacient. Ara rep els buits imputats amb la mediana, com la logística.
 
-3. Els resultats clínics ja serveixen per al pitch:
+Amb això la logística i XGBoost empaten a 6 mesos (0,858 i 0,859). Proposem la logística, perquè rendeix igual i s'explica millor. Els resultats de PEG i de "què arriba primer" de proact_processed_mn5 no s'han de citar.
 
-Temps mitjà fins a la PEG: 11 mesos amb inici bulbar i 27 amb inici espinal. Per a la VNI les diferències són menors: 16 mesos davant de 20.
-Quin desenllaç arriba primer: en conjunt, la VNI arriba primer més sovint (40 % a 24 mesos, davant del 22 % per a la PEG). En inici bulbar és a l'inrevés: 50 % PEG primer i 27 % VNI primer. Aquesta heterogeneïtat és justament la tesi del repte.
-"La respiració arriba abans que la nutrició?": el model dinàmic l'encerta amb una AUC de 0,79 (logístic) o 0,85 (XGBoost, a revisar pel mateix motiu del punt 1).
-Comparació amb Lizio: el model dinàmic logístic el supera sempre, per poc però amb intervals que no se solapen a 3 mesos. Lizio publicava 0,91; aquí dona 0,80–0,83. És coherent amb el que explicava la xerrada: una població d'assajos clínics no és la mateixa que una cohort clínica.
+2. Resultats principals a 6 mesos.
 
-4. El semàfor de l'API té els llindars mal ajustats. La probabilitat real que la PEG sigui el primer desenllaç en 6 mesos és del 7,6 %, i la de la VNI de l'11 %. Amb el llindar de 0,30 que vaig posar, quasi ningú sortiria en ambre.
+AUC (IC 95 %)	PEG	VNI
+model ingenu	0,667 (0,650–0,682)	0,661 (0,644–0,678)
+Lizio (a la VNI, l'equivalent respiratori)	0,843 (0,830–0,856)	0,749 (0,735–0,763)
+dinàmic logístic	0,858 (0,846–0,869)	0,766 (0,754–0,780)
+dinàmic XGBoost	0,859 (0,849–0,870)	0,778 (0,765–0,790)
+
+El calibratge és bo: pendents de 0,96–0,97 amb la logística i de 0,93–0,94 amb XGBoost (1 seria perfecte).
+En VNI, l'FVC i el pes sí que hi aporten: sense aquestes dades, l'equivalent de Lizio es quedava en 0,69 i el dinàmic logístic en 0,73.
+A 12 mesos el dinàmic logístic baixa a 0,84 en PEG i a 0,74 en VNI. Aquí XGBoost sí que va millor (0,86 i 0,77).
+
+3. Què es pot dir al pitch:
+
+Temps fins a cada fita (mediana, comptada des de la primera visita i no des de l'inici dels símptomes): per a la PEG, 12 mesos amb inici bulbar i 28 amb inici espinal. Per a la VNI la diferència és menor: 16 mesos davant de 20.
+Quin desenllaç arriba primer, a 24 mesos, en pacients sense PEG ni VNI a la primera visita:
+
+	PEG primer	VNI primer	mort primer	PEG i VNI alhora
+tots	21 %	40 %	13 %	5 %
+inici bulbar	49 %	26 %	6 %	7 %
+inici espinal	15 %	42 %	15 %	5 %
+
+En conjunt la VNI arriba primer més sovint, però en inici bulbar és a l'inrevés. Aquesta heterogeneïtat és justament la tesi del repte. "Tots" inclou també pacients sense inici bulbar o espinal clar a les dades, que no surten a les altres dues files.
+"La respiració arriba abans que la nutrició?": AUC de 0,85 a 6 mesos, tant amb la logística com amb XGBoost, i de 0,84 a 12 mesos. Ja no cal la reserva que hi havia sobre XGBoost.
+Comparació amb Lizio: en validació creuada el nostre model queda per sobre, però per poc. En PEG, la diferència de la logística és d'uns 0,015 i els intervals se solapen a 3, 6 i 12 mesos, així que no s'ha de dir que el supera clarament. Quan es prova en un tipus d'inici que no ha vist (punt 5), no hi ha avantatge. El valor afegit és actualitzar el risc a cada visita i dir què arriba primer. Lizio publicava 0,91; aquí el seu model dona 0,83–0,85. Una població d'assajos clínics no és la mateixa que una cohort clínica.
+
+4. El semàfor de l'API ja discrimina, però els llindars són provisionals.
+
+Un llindar absolut de 0,30 no servia: la probabilitat que la PEG sigui el primer desenllaç en 6 mesos és del 5,7 %, i la de la VNI de l'11,6 %. Ara "risc alt" vol dir el doble o més del risc mitjà, i "la VNI abans que la PEG" només compta si el risc de VNI també és alt.
+Amb prediccions fora de mostra a 6 mesos (càlcul d'en Santi, commit 9d8b7ff):
+
+color	visites	què passa en 6 mesos
+verd	74 %	4,6 % PEG primer
+ambre	12 %	43 % PEG primer
+vermell	14 %	47 % VNI primer
+
+Cal acordar els llindars amb l'equip clínic abans de presentar-los com una recomanació.
+
+5. Validació interna-externa: s'entrena amb un tipus d'inici i es prova amb l'altre (6 mesos).
+
+Dinàmic logístic	pacients	AUC (IC 95 %)	pendent	observat - predit
+PEG, provat en espinal	2.098	0,814 (0,796–0,835)	0,97	-4 punts
+PEG, provat en bulbar	496	0,762 (0,731–0,793)	0,80	+16 punts
+VNI, provat en espinal	2.055	0,766 (0,747–0,784)	1,23	-3 punts
+VNI, provat en bulbar	489	0,690 (0,656–0,733)	0,65	+5 punts
+
+En inici espinal aguanta bé. En inici bulbar falla més: en PEG ordena els pacients acceptablement, però es queda curt (passa en el 41 % i en prediu de mitjana un 25 %), i en VNI és fluix.
+El model de Lizio dona pràcticament el mateix (PEG: 0,821 en espinal i 0,753 en bulbar. VNI, equivalent respiratori: 0,766 i 0,682).
+És una prova més dura que l'ús previst: el model final s'entrena amb els dos tipus d'inici. A més, dins d'un sol tipus d'inici el model ja no pot aprofitar la diferència entre bulbar i espinal, i part de la baixada ve d'aquí.
+Conclusió: cal recalibrar el model abans de portar-lo a una població nova, sobretot en inici bulbar.
+
+6. Sensibilitat: què passa si canviem les decisions de disseny (dinàmic logístic, 6 mesos).
+
+PEG	pacients	prevalença	AUC (IC 95 %)
+oficial (ítem 3 <= 1 o gastrostomia)	4.320	16,6 %	0,859 (0,850–0,870)
+només gastrostomia	4.325	14,4 %	0,853 (0,839–0,865)
+només ítem 3 <= 1	4.331	14,7 %	0,880 (0,869–0,888)
+
+VNI	pacients	prevalença	AUC (IC 95 %)
+oficial (ítem 12 <= 3)	4.253	24,4 %	0,766 (0,755–0,779)
+ítem 12 <= 2	4.285	17,9 %	0,766 (0,751–0,778)
+
+Marge per comptar una mort després de l'última visita (GRACE_MONTHS)	AUC PEG	AUC VNI
+0 mesos	0,880	0,802
+3 mesos (oficial)	0,859	0,766
+6 mesos	0,856	0,764
+12 mesos	0,856	0,764
+
+Els resultats no depenen gaire de l'etiqueta. El model també prediu bé la gastrostomia registrada tota sola (0,853), que és l'esdeveniment real i no una puntuació del qüestionari.
+Amb un marge de 0 mesos l'AUC puja, però no és una millora: desapareixen de l'anàlisi uns 190 pacients en PEG i 170 en VNI, sobretot els que moren poc després de l'última visita sense haver arribat a la fita. Són casos difícils, perquè estan greus però no tenen la fita. Mantenim els 3 mesos encara que l'AUC sigui més baixa. A partir de 3 mesos el resultat és estable.
+El calibratge és bo a totes les variants (pendents entre 0,96 i 0,98).
+
+7. Limitacions.
+
+- Totes les dades són de PRO-ACT, és a dir, de participants en assajos. La validació del punt 5 és dins de la mateixa base: no hi ha validació externa de debò.
+- PEG vol dir ítem 3 <= 1 o gastrostomia registrada, i VNI vol dir ítem 12 <= 3. Són aproximacions a la indicació clínica, no la decisió d'un metge.
+- Les AUC de scripts/run_dynamic.py no són comparables amb les del punt 2: hi compten més els pacients amb més visites i els intervals surten massa estrets. Per exemple, la VNI a 12 mesos amb la logística hi dona 0,68 en lloc de 0,74.
