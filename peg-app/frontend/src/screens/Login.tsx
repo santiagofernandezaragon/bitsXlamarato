@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiClient } from "../api";
+import { useAuth } from "../auth";
 
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const { login } = useAuth();
   const nav = useNavigate();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError("");
     try {
-      await apiClient.login(username, password);
+      await login(username, password);
       nav("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error d'autenticació");
