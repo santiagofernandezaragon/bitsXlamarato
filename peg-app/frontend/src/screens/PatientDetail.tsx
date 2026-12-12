@@ -5,6 +5,8 @@ import {
   apiClient, type ChartPoint, type FeatureContribution, type Patient, type PredictionRow, type PredictResponse,
   type Summary,
 } from "../api";
+import Modal from "../components/Modal";
+import PatientAccountForm from "../components/PatientAccountForm";
 
 const BAND_COLOR: Record<string, string> = { low: "#16a34a", medium: "#ca8a04", high: "#dc2626" };
 const BAND_TEXT: Record<string, string> = { low: "per sota de la mitjana", medium: "fins al doble de la mitjana", high: "el doble de la mitjana o més" };
@@ -166,6 +168,8 @@ export default function PatientDetail() {
   const [fb, setFb] = useState({ error_type: ERROR_TYPES[0], severity: "lleu", corrected: "", reason: "" });
   const [fbMsg, setFbMsg] = useState("");
   const [showDates, setShowDates] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [accountMsg, setAccountMsg] = useState("");
 
   const load = () =>
     Promise.all([apiClient.summary(pid), apiClient.charts(pid), apiClient.predictions(pid)])
@@ -219,8 +223,16 @@ export default function PatientDetail() {
             {pt.peg_date && <> · PEG {pt.peg_date}</>}
             {pt.niv_date && <> · VNI {pt.niv_date}</>}
           </p>
+          {summary.account_username && (
+            <p className="text-sm text-gray-600">Accés del pacient a l'app: usuari <b>{summary.account_username}</b></p>
+          )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {!summary.account_username && (
+            <button onClick={() => setShowAccount(true)} className="px-4 py-2 border rounded hover:bg-gray-50">
+              Donar accés al pacient
+            </button>
+          )}
           <button onClick={() => setShowDates(!showDates)} className="px-4 py-2 border rounded hover:bg-gray-50">
             Dades clíniques
           </button>
@@ -230,6 +242,15 @@ export default function PatientDetail() {
           <Link to="/" className="px-4 py-2 border rounded">← Llista</Link>
         </div>
       </header>
+
+      {accountMsg && <p className="text-green-700 bg-green-50 rounded px-3 py-2">{accountMsg}</p>}
+      {showAccount && (
+        <Modal title={`Donar accés a ${pt.code}`} onClose={() => setShowAccount(false)}>
+          <PatientAccountForm patientId={pid} onDone={(u) => {
+            setShowAccount(false); setAccountMsg(`Compte creat: el pacient ja pot entrar amb l'usuari ${u}.`); load();
+          }} />
+        </Modal>
+      )}
 
       {(showDates || missingDates) && (
         <section className="bg-white shadow rounded-lg p-4">

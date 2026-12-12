@@ -4,7 +4,7 @@ from __future__ import annotations
 import datetime
 from typing import Literal
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .alsfrs import clean_items, subscore, total
 
@@ -38,6 +38,24 @@ class UpdatePatientRequest(_ClinicalDates):
     sex: str | None = None
     onset_site: str | None = None
     height_cm: float | None = None
+
+
+class PatientAccountRequest(BaseModel):
+    """Compte perquè el pacient entri a l'app (la contrasenya inicial la hi dona el metge)."""
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=6, max_length=72)      # bcrypt només admet 72 bytes
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("password")
+    @classmethod
+    def _bytes(cls, v):
+        if len(v.encode()) > 72:
+            raise ValueError("la contrasenya és massa llarga")
+        return v
 
 
 class VisitRequest(BaseModel):

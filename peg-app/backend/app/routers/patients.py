@@ -6,9 +6,9 @@ Pacient: només la seva fitxa (users.patient_id).
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from ..auth import can_access_patient, get_current_user, get_db
+from ..auth import can_access_patient, get_current_user, get_db, hash_password
 from ..db_models import Feedback, Patient, PatientEntry, Prediction, User, Visit
-from ..schemas import CreatePatientRequest, UpdatePatientRequest
+from ..schemas import CreatePatientRequest, PatientAccountRequest, UpdatePatientRequest
 from ..services.prediction import latest_prediction, predict_and_save
 
 router = APIRouter(prefix="/patients", tags=["patients"])
@@ -65,6 +65,30 @@ async def update_patient(patient_id: int, body: UpdatePatientRequest,
             "prediction_error": error}
 
 
+def _account(patient_id: int, db: Session) -> User | None:
+    return db.query(User).filter(User.role == "patient", User.patient_id == patient_id).first()
+
+
+@router.post("/{patient_id}/account", status_code=status.HTTP_201_CREATED)
+def create_patient_account(patient_id: int, body: PatientAccountRequest,
+                           user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Dona accés al pacient: el metge (només els seus pacients) o l'admin. Un compte per fitxa."""
+    if user.role not in ("doctor", "admin"):
+        raise HTTPException(status_code=403, detail="només un metge dona accés als pacients")
+    if not can_access_patient(user, patient_id, db):
+        raise HTTPException(status_code=403, detail="no tens accés a aquest pacient")
+    if db.get(Patient, patient_id) is None:
+        raise HTTPException(status_code=404, detail="pacient no trobat")
+    if _account(patient_id, db):
+        raise HTTPException(status_code=409, detail="aquest pacient ja té un compte")
+    if db.query(User).filter(User.auth_ref == body.username).first():
+        raise HTTPException(status_code=409, detail="aquest nom d'usuari ja existeix: tria'n un altre")
+    db.add(User(role="patient", auth_ref=body.username, password_hash=hash_password(body.password),
+                patient_id=patient_id))
+    db.commit()
+    return {"username": body.username, "patient_id": patient_id}
+
+
 @router.get("")
 def list_patients(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if user.role == "admin":
@@ -119,6 +143,7 @@ def patient_summary(patient_id: int, user: User = Depends(get_current_user),
         "n_visits": db.query(Visit).filter(Visit.patient_id == patient_id).count(),
         "n_entries": db.query(PatientEntry).filter(PatientEntry.patient_id == patient_id).count(),
         "feedback_pending": pending,
+        "account_username": account.auth_ref if (account := _account(patient_id, db)) else None,
     }
 
 

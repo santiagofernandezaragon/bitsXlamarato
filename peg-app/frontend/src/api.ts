@@ -33,6 +33,7 @@ export interface PredictResponse {
 export interface Summary {
   patient: Patient; latest_prediction: PredictResponse | null; latest_prediction_db_id: number | null;
   latest_prediction_at: string | null; n_visits: number; n_entries: number; feedback_pending: number;
+  account_username?: string | null;   // usuari del pacient a l'app; null = encara no té accés
 }
 export interface ChartPoint {
   date: string; source: string; bulbar?: number | null; respiratory?: number | null;
@@ -79,6 +80,8 @@ export const apiClient = {
   updatePatient: (id: number, body: Partial<Omit<Patient, "id" | "code" | "doctor_id">>) =>
     api<{ patient: Patient; prediction: PredictResponse | null; prediction_stale: boolean; prediction_error: string | null }>(
       `/patients/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  createPatientAccount: (id: number, body: { username: string; password: string }) =>
+    api<{ username: string; patient_id: number }>(`/patients/${id}/account`, { method: "POST", body: JSON.stringify(body) }),
   createUser: (body: { username: string; password: string; role: string; patient_id?: number }) =>
     api<{ id: number; username: string; role: string }>("/users", { method: "POST", body: JSON.stringify(body) }),
   patient: (id: number) => api<Patient>(`/patients/${id}`),
