@@ -10,6 +10,22 @@ from ..services.prediction import predict_and_save
 router = APIRouter(tags=["predictions"])
 
 
+@router.get("/patients/{patient_id}/predictions")
+def list_predictions(patient_id: int, user: User = Depends(get_current_user),
+                     db: Session = Depends(get_db)):
+    """Historial de prediccions del pacient (per a la corba de risc dinàmica)."""
+    from ..db_models import Prediction
+    if not can_access_patient(user, patient_id, db):
+        raise HTTPException(status_code=403, detail="no tens accés a aquest pacient")
+    rows = (db.query(Prediction).filter(Prediction.patient_id == patient_id)
+            .order_by(Prediction.landmark_date, Prediction.id).all())
+    return [{"id": r.id, "landmark_date": r.landmark_date.isoformat(),
+             "model_version": r.model_version, "triggered_by": r.triggered_by,
+             "prob_peg_6m": (r.response or {}).get("prob_peg_6m"),
+             "expected_time_to_peg_months": (r.response or {}).get("expected_time_to_peg_months"),
+             "risk_band": (r.response or {}).get("risk_band")} for r in rows]
+
+
 @router.post("/patients/{patient_id}/predictions")
 async def recalculate(patient_id: int, body: RecalculateRequest | None = None,
                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):

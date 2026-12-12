@@ -91,3 +91,13 @@ def test_summary_charts_and_feedback(client, db):
 def test_patient_cannot_read_others_summary(client):
     h_pat = login(client, "pac1", "patpw")
     assert client.get("/patients/2/summary", headers=h_pat).status_code == 403
+
+
+def test_predictions_history_endpoint(client):
+    h_doc = login(client, "dr-house", "docpw")
+    client.post("/patients/1/visits", json={"date": "2027-01-10", "bulbar_alsfrs": 10}, headers=h_doc)
+    client.post("/patients/1/visits", json={"date": "2027-02-10", "bulbar_alsfrs": 9}, headers=h_doc)
+    rows = client.get("/patients/1/predictions", headers=h_doc).json()
+    assert len(rows) == 2 and rows[0]["prob_peg_6m"]["value"] > 0
+    h_pat = login(client, "pac1", "patpw")
+    assert client.get("/patients/2/predictions", headers=h_pat).status_code == 403
