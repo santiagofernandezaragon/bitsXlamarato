@@ -51,6 +51,20 @@ python scripts/run_pipelines.py --events peg --horizons 6 --no-survival
 
 ⚠ Els resultats sobre dades `--synthetic` serveixen per provar el codi. **No tenen cap valor clínic.**
 
+## Afegir dades d'un hospital
+
+```bash
+python scripts/make_demo_hospital.py          # dos fitxers FICTICIS a data/demo_hospital/
+python scripts/train_with_hospital.py --hospital data/demo_hospital/hospital_llarg_es.csv --synthetic
+python scripts/train_with_hospital.py --hospital FITXER --data-dir ~/proact_data [--mapping map.yaml]
+```
+
+`ela.ingest.load_hospital` llegeix CSV o XLSX, en format llarg (una fila per visita) o ample (columnes `_v1`,
+`_v2`...), i reconeix les columnes en català, castellà o anglès. Si no en reconeix alguna, passa-li un YAML o
+JSON `{columna_meva: variable_estandard}` (`ignorar` per descartar-la). Només imprimeix noms de columnes i
+recomptes. L'script compara PRO-ACT sol i PRO-ACT + hospital sobre els pacients de l'hospital i desa el model
+a `models/hospital/`; no toca el que fa servir l'app.
+
 ## Prioritats 1 i 2: predicció dinàmica i riscos competitius
 
 ```bash

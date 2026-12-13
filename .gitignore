@@ -27,6 +27,7 @@ __pycache__/
 reports/synthetic/
 # Informes amb dades reals: contenen prediccions i trajectòries per pacient
 reports/proact/
+reports/hospital/
 *.parquet
 models/
 *.joblib
