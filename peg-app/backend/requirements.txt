@@ -6,8 +6,10 @@ pytest
 httpx
 PyJWT
 bcrypt
+python-multipart
 # provider d'artefacte (model models/proact/competing_6m.joblib via src/ela/api.py)
 pandas
+openpyxl
 numpy
 joblib
 scikit-learn==1.9.1

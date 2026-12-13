@@ -34,6 +34,17 @@ existeix no es toca. Per començar de zero (**esborra tota la base de dades**):
   el connecta: en crear la fitxa, hi posa l'usuari del pacient (o després, «Donar accés al pacient»).
 - **Metge:** el crea l'administrador. Si s'equivoca d'usuari, «Desconnectar» desfà el vincle.
 
+### Dades d'hospital (només l'administrador)
+
+A la llista de pacients, «Dades d'hospital»: s'hi puja un CSV o XLSX de visites, es comprova quina columna és
+cada variable (i es corregeix si cal), es valida el model de l'app amb aquells pacients i se'n pot entrenar un
+d'ampliat. El fitxer no es desa, i el model que l'app fa servir no canvia: el nou va a `models/hospital/`
+(dins del contenidor, es perd en reconstruir-lo: descarrega'l des de la pantalla).
+
+- Fitxers ficticis per provar-ho: `python scripts/make_demo_hospital.py`, des de l'arrel del repo.
+- Per entrenar amb PRO-ACT + hospital, posa `PROACT_DATA_DIR=/ruta/als/csv` a `.env`. Sense això, s'entrena
+  només amb l'hospital.
+
 ## Estructura
 
 ```

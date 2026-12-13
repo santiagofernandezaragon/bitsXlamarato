@@ -20,6 +20,7 @@ import io
 import json
 import re
 import unicodedata
+from contextvars import ContextVar
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +28,22 @@ import pandas as pd
 
 from .alsfrs import ITEMS, add_scores
 from .proact import DAYS_PER_MONTH, _attach_previous
+
+# Qui vulgui l'informe com a dades (l'app) hi posa un dict abans de cridar `load_hospital`: l'omple amb
+# format, mapping, ignored, missing i warnings. És per context: dues peticions alhora no es barregen.
+REPORT: ContextVar[dict | None] = ContextVar("ingest_report", default=None)
+
+
+class IngestError(ValueError):
+    """El fitxer o el mapatge no serveixen. El missatge es pot ensenyar: no conté mai valors."""
+
+
+def _say(msg: str) -> None:
+    print(msg)
+    r = REPORT.get()
+    if r is not None and "AVÍS: " in msg:
+        r.setdefault("warnings", []).append(msg.split("AVÍS: ", 1)[1])
+
 
 # ------------------------------------------------------------------ sinònims
 # Sense accents ni majúscules i amb "_" entre paraules (vegeu `_norm`). Si dues columnes del fitxer
@@ -149,7 +166,7 @@ def _read_csv(path: Path) -> pd.DataFrame:
     # La capçalera no té decimals: el separador és el que la parteix en més columnes
     header = next((line for line in text.splitlines() if line.strip()), "")
     sep = max(";\t,", key=lambda s: len(next(csv.reader([header], delimiter=s), [])))
-    print(f"[ingest] CSV: separador {'tabulador' if sep == chr(9) else repr(sep)}, codificació {enc}")
+    _say(f"[ingest] CSV: separador {'tabulador' if sep == chr(9) else repr(sep)}, codificació {enc}")
     return pd.read_csv(io.StringIO(text), sep=sep, dtype=str, keep_default_na=False, skipinitialspace=True)
 
 
@@ -161,9 +178,9 @@ def _read(path: Path) -> pd.DataFrame:
         sheets = pd.read_excel(path, sheet_name=None, dtype=str, keep_default_na=False)
         df = next(iter(sheets.values()))
         if len(sheets) > 1:
-            print(f"[ingest] AVÍS: el fitxer té {len(sheets)} fulls; només es llegeix el primer")
+            _say(f"[ingest] AVÍS: el fitxer té {len(sheets)} fulls; només es llegeix el primer")
     else:
-        raise ValueError(f"Format no admès: '{ext}'. Cal un fitxer .csv o .xlsx")
+        raise IngestError(f"Format no admès: '{ext}'. Cal un fitxer .csv o .xlsx")
     df.columns = [str(c).strip() for c in df.columns]
     df = df.apply(lambda s: s.astype(str).str.strip())
     df = df.mask(df.apply(lambda s: s.str.lower().isin(_NA)))
@@ -186,13 +203,13 @@ def _read_mapping(mapping: str | Path | dict | None) -> dict[str, str]:
                                   "també el pots passar en JSON") from e
             mapping = yaml.safe_load(text)
         if not isinstance(mapping, dict):
-            raise ValueError("El mapatge ha de ser una llista de parelles columna_meva: variable_estandard")
+            raise IngestError("El mapatge ha de ser una llista de parelles columna_meva: variable_estandard")
     out = {}
     for col, var in mapping.items():
         v = _norm(var if var is not None else IGNORE)
         hit = v if v in STANDARD or v == IGNORE else (_synonym(v) or (None,))[0]
         if hit is None:
-            raise ValueError(f"Mapatge: '{var}' no és cap variable estàndard. Vàlides: {', '.join(STANDARD)}, {IGNORE}")
+            raise IngestError(f"Mapatge: '{var}' no és cap variable estàndard. Vàlides: {', '.join(STANDARD)}, {IGNORE}")
         out[_norm(col)] = hit
     return out
 
@@ -214,7 +231,7 @@ def _resolve(columns: list[str], mapping: dict[str, str]) -> tuple[pd.DataFrame,
         elif m and (hit := _synonym(base)) is not None:
             rows.append((col, hit[0], visit, hit[1], "sinònim"))
     if unused := len(set(mapping) - used):
-        print(f"[ingest] AVÍS: {unused} columnes del mapatge no són al fitxer: {sorted(set(mapping) - used)}")
+        _say(f"[ingest] AVÍS: {unused} columnes del mapatge no són al fitxer: {sorted(set(mapping) - used)}")
     t = pd.DataFrame(rows, columns=["col", "var", "visit", "prio", "via"])
     t = t[t["var"] != IGNORE]
     # Ample: la data de visita (o, si no es reconeix, els ítems) només surt amb sufix de visita
@@ -237,20 +254,42 @@ def _choose(t: pd.DataFrame) -> pd.DataFrame:
     t = t.assign(_v=pd.to_numeric(t["visit"]).fillna(-1)).sort_values("prio", kind="stable")
     dup = t.duplicated(["var", "_v"])
     for var, g in t[dup].groupby("var"):
-        print(f"[ingest] AVÍS: més d'una columna per a {var}; s'ignoren {list(g['col'])}")
+        _say(f"[ingest] AVÍS: més d'una columna per a {var}; s'ignoren {list(g['col'])}")
     return t[~dup]
 
 
+def _group(cols: list[str]) -> list[tuple[str, int]]:
+    """Columnes repetides per visita (pes_v1, pes_v2...) -> un sol nom, el que cal posar al mapatge."""
+    bases = {c: (m[1] if (m := _SUFFIX.match(_norm(c))) else None) for c in cols}
+    n = pd.Series([b for b in bases.values() if b]).value_counts()
+    out: dict[str, int] = {}
+    for c, b in bases.items():
+        name = b if b and n[b] > 1 and _item(_norm(c)) is None else c
+        out[name] = out.get(name, 0) + 1
+    return list(out.items())
+
+
+def _fill_report(columns: list[str], t: pd.DataFrame, wide: bool) -> None:
+    r, found = REPORT.get(), set(t["var"])
+    if r is None or not found:           # sense cap columna reconeguda, els "noms" podrien ser dades
+        return
+    r["format"] = "wide" if wide else "long"
+    r["mapping"] = [{"column": name, "n_columns": n, "variable": var, "manual": bool((g["via"] == "mapatge").any())}
+                    for var in STANDARD if len(g := t[t["var"] == var]) for name, n in _group(list(g["col"]))]
+    r["ignored"] = [{"column": name, "n_columns": n} for name, n in _group([c for c in columns if c not in set(t["col"])])]
+    r["missing"] = [v for v in REQUIRED if v not in found]
+
+
 def _report(columns: list[str], t: pd.DataFrame, wide: bool) -> None:
-    print(f"[ingest] format {'AMPLE (una fila per pacient)' if wide else 'LLARG (una fila per visita)'}")
-    print("[ingest] mapatge de columnes:")
+    _say(f"[ingest] format {'AMPLE (una fila per pacient)' if wide else 'LLARG (una fila per visita)'}")
+    _say("[ingest] mapatge de columnes:")
     for var in STANDARD:
         g = t[t["var"] == var].sort_values("_v")
         if len(g):
             names = g["col"].iloc[0] if len(g) == 1 else f"{g['col'].iloc[0]} … {g['col'].iloc[-1]} ({len(g)} columnes)"
-            print(f"    {names} -> {var}" + (" (mapatge)" if (g["via"] == "mapatge").any() else ""))
+            _say(f"    {names} -> {var}" + (" (mapatge)" if (g["via"] == "mapatge").any() else ""))
     ignored = [c for c in columns if c not in set(t["col"])]
-    print(f"[ingest] columnes ignorades ({len(ignored)}): {', '.join(ignored) or 'cap'}")
+    _say(f"[ingest] columnes ignorades ({len(ignored)}): {', '.join(ignored) or 'cap'}")
 
 
 def _check(columns: list[str], t: pd.DataFrame) -> None:
@@ -258,14 +297,14 @@ def _check(columns: list[str], t: pd.DataFrame) -> None:
     missing = [v for v in REQUIRED if v not in found]
     if missing:
         if not found:    # sense capçalera, els "noms" serien dades de pacients: no els mostrem
-            raise ValueError(f"No reconec cap de les {len(columns)} columnes del fitxer. "
+            raise IngestError(f"No reconec cap de les {len(columns)} columnes del fitxer. "
                              "La primera fila ha de tenir els noms de les columnes; si ja els té, passa un mapping.")
-        raise ValueError(f"Falten variables obligatòries: {', '.join(missing)}.\n"
+        raise IngestError(f"Falten variables obligatòries: {', '.join(missing)}.\n"
                          f"Columnes trobades al fitxer: {', '.join(columns)}.\n"
                          "Passa un mapping (YAML o JSON) {columna_meva: variable_estandard} per indicar quines són.")
     for var, effect in OPTIONAL.items():
         if var not in found:
-            print(f"[ingest] AVÍS: falta {var} (opcional): {effect}")
+            _say(f"[ingest] AVÍS: falta {var} (opcional): {effect}")
 
 
 def _to_long(df: pd.DataFrame, t: pd.DataFrame, wide: bool) -> pd.DataFrame:
@@ -293,7 +332,7 @@ def _number(s: pd.Series) -> pd.Series:
 
 def _lost(var: str, before: pd.Series, after: pd.Series, why: str) -> None:
     if n := int((before.notna() & after.isna()).sum()):
-        print(f"[ingest] AVÍS: {var}: {n} valors {why}; queden buits")
+        _say(f"[ingest] AVÍS: {var}: {n} valors {why}; queden buits")
 
 
 def _time(s: pd.Series, var: str) -> tuple[pd.Series, str]:
@@ -316,7 +355,7 @@ def _time(s: pd.Series, var: str) -> tuple[pd.Series, str]:
         parts = x.where(~iso).str.extract(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)").astype(float)
         day, month = parts[0], parts[1]
         if (month > 12).any() and not (day > 12).any():
-            print(f"[ingest] AVÍS: {var}: les dates semblen mes/dia/any; es llegeixen així")
+            _say(f"[ingest] AVÍS: {var}: les dates semblen mes/dia/any; es llegeixen així")
             day, month = month, day
         year = parts[2].where(parts[2] >= 100, parts[2] + 2000)
         out = out.fillna(pd.to_datetime(pd.DataFrame({"year": year, "month": month, "day": day}), errors="coerce"))
@@ -337,7 +376,7 @@ def _days(v: pd.DataFrame) -> pd.DataFrame:
             continue
         t, k = (visit, kind) if var == "visit_date" else _time(v[var], var)
         if k not in (kind, "buit"):
-            raise ValueError(f"{var} està en {'dates' if k == 'data' else 'dies relatius'} i visit_date en "
+            raise IngestError(f"{var} està en {'dates' if k == 'data' else 'dies relatius'} i visit_date en "
                              f"{'dates' if kind == 'data' else 'dies relatius'}: han d'anar en el mateix format")
         out[name] = (t - origin).dt.days.astype(float) if k == "data" else t.astype(float)
     # El que és del pacient pot sortir en una sola fila: val per a totes (PEG i VNI: la primera data)
@@ -359,7 +398,7 @@ def _sex(s: pd.Series) -> pd.Series:
         if as_female != as_male:
             out = out.mask(x.eq("m"), "Female" if as_female else "Male")
         else:
-            print("[ingest] AVÍS: sex: 'M' és ambigu (male o mujer?) i queda buit; escriu-ho sencer o en H/M o M/F")
+            _say("[ingest] AVÍS: sex: 'M' és ambigu (male o mujer?) i queda buit; escriu-ho sencer o en H/M o M/F")
     _lost("sex", s.where(x.ne("m")), out.where(x.ne("m")), "no reconeguts")
     return out
 
@@ -382,10 +421,10 @@ def _measure(v: pd.DataFrame, var: str, lo: float, hi: float) -> pd.Series:
     x = _number(v[var])
     med = x.median()
     if var == "fvc_pct" and med < 1.5:
-        print("[ingest] AVÍS: fvc_pct sembla una fracció (0-1); es multiplica per 100")
+        _say("[ingest] AVÍS: fvc_pct sembla una fracció (0-1); es multiplica per 100")
         x = x * 100
     elif var == "fvc_pct" and med < 10:
-        print("[ingest] AVÍS: fvc_pct sembla en litres i cal el % del valor teòric; no es fa servir")
+        _say("[ingest] AVÍS: fvc_pct sembla en litres i cal el % del valor teòric; no es fa servir")
         return pd.Series(np.nan, index=v.index)
     if var == "height_cm":
         x = x.where(~(x < 3), x * 100)                       # metres
@@ -401,6 +440,7 @@ def load_hospital(path: str | Path, mapping: str | Path | dict | None = None) ->
     columns = list(df.columns)
     t, wide = _resolve(columns, _read_mapping(mapping))
     t = _choose(t)
+    _fill_report(columns, t, wide)
     _check(columns, t)
     _report(columns, t, wide)
     v = _to_long(df, t, wide)
@@ -434,19 +474,19 @@ def load_hospital(path: str | Path, mapping: str | Path | dict | None = None) ->
 
     out = out[out["days"].notna()]
     if n > len(out):
-        print(f"[ingest] AVÍS: {n - len(out)} files sense pacient o sense data de visita, excloses")
+        _say(f"[ingest] AVÍS: {n - len(out)} files sense pacient o sense data de visita, excloses")
     out = out.sort_values(["subject_id", "days"], kind="stable")
     if dup := int(out.duplicated(["subject_id", "days"]).sum()):
-        print(f"[ingest] AVÍS: {dup} visites repetides (mateix pacient i dia); es queda la primera")
+        _say(f"[ingest] AVÍS: {dup} visites repetides (mateix pacient i dia); es queda la primera")
         out = out.drop_duplicates(["subject_id", "days"])
     # FVC i pes valen fins a 3 mesos enrere, també si són d'una visita sense ALSFRS-R (com a PRO-ACT)
     meas = out[["subject_id", "days", "fvc_pct", "weight_kg"]].copy()
     out["is_alsfrs_r"] = out[["q10_dyspnea", "q11_orthopnea", q12]].notna().all(axis=1)
     if incomplete := int((~out["is_alsfrs_r"]).sum()):
-        print(f"[ingest] AVÍS: {incomplete} visites sense els ítems 10-12, excloses (com a PRO-ACT)")
+        _say(f"[ingest] AVÍS: {incomplete} visites sense els ítems 10-12, excloses (com a PRO-ACT)")
     out = out[out["is_alsfrs_r"]].drop(columns=["fvc_pct", "weight_kg"]).reset_index(drop=True)
     if out.empty:
-        raise ValueError("No queda cap visita vàlida: cal pacient, data de visita i els ítems 10-12 de l'ALSFRS-R")
+        raise IngestError("No queda cap visita vàlida: cal pacient, data de visita i els ítems 10-12 de l'ALSFRS-R")
     for c in ("fvc_pct", "weight_kg"):
         out = _attach_previous(out, meas, c)
     first_w = meas.dropna(subset=["weight_kg"]).groupby("subject_id")["weight_kg"].first()
@@ -467,7 +507,7 @@ def load_hospital(path: str | Path, mapping: str | Path | dict | None = None) ->
                        ("amb la VNI posterior a l'última visita: cap visita la mostra i no compta",
                         per["niv_days"] > last[per.index])]:
         if bad.any():
-            print(f"[ingest] AVÍS: {int(bad.sum())} pacients {label}")
+            _say(f"[ingest] AVÍS: {int(bad.sum())} pacients {label}")
     out = add_scores(out.drop(columns=["peg_days", "niv_days", "height_cm"]))
-    print(f"[ingest] resultat: {len(out)} visites de {out['subject_id'].nunique()} pacients")
+    _say(f"[ingest] resultat: {len(out)} visites de {out['subject_id'].nunique()} pacients")
     return out.sort_values(["subject_id", "months_from_onset"]).reset_index(drop=True)

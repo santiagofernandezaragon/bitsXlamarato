@@ -9,6 +9,7 @@ import PatientDetail from "./screens/PatientDetail";
 import VisitForm from "./screens/VisitForm";
 import FeedbackPanel from "./screens/FeedbackPanel";
 import PatientHome from "./screens/PatientHome";
+import HospitalData from "./screens/HospitalData";
 
 const ROLE_TEXT: Record<string, string> = { admin: "administrador", doctor: "metge", patient: "pacient" };
 
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="/patients/:id" element={<Guard><PatientDetail /></Guard>} />
           <Route path="/patients/:id/visit" element={<Guard><VisitForm /></Guard>} />
           <Route path="/feedback" element={<Guard><FeedbackPanel /></Guard>} />
+          <Route path="/hospital" element={<Guard><HospitalData /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

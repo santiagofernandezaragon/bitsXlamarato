@@ -38,6 +38,7 @@ export default function PatientList() {
       <header className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <h1>Pacients</h1>
         <div className="flex flex-wrap items-center gap-3">
+          {role === "admin" && <Link to="/hospital" className="enllac mr-2">Dades d'hospital</Link>}
           <Link to="/feedback" className="enllac mr-2">Feedback pendent</Link>
           {role === "admin" && (
             <button onClick={() => setShowDoctor(true)} className="btn">

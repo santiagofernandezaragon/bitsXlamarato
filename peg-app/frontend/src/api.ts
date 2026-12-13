@@ -53,18 +53,39 @@ export interface VisitBody {
   weight_kg?: number; symptoms?: Record<string, unknown> | null; notes?: string;
 }
 
+/** [valor, IC baix, IC alt]; null si no es pot calcular. */
+export type Metric = [number, number, number] | null;
+export type HospitalScores = Record<"peg" | "niv" | "niv_before_peg", { auc: Metric; cal_slope: Metric; cal_intercept: Metric }>;
+export interface HospitalReport {
+  ok: boolean; error: string | null; format: "long" | "wide" | null;
+  mapping: { column: string; n_columns: number; variable: string; manual: boolean }[];
+  ignored: { column: string; n_columns: number }[]; missing: string[]; warnings: string[];
+  proact_available: boolean; n_patients?: number; n_visits?: number; n_usable_patients?: number;
+  outcomes?: { peg: number; niv: number; death: number }; few_events?: boolean;
+  results?: Record<string, HospitalScores>;
+  trained?: { name: string; sources: Record<string, number>; n_rows: number };
+}
+
 const TOKEN_KEY = "pegals_token";
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t: string | null) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Un formulari amb fitxer porta el seu propi Content-Type: el posa el navegador
+  const headers: Record<string, string> = init.body instanceof FormData ? {} : { "Content-Type": "application/json" };
   const tok = getToken();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(`/api${path}`, { ...init, headers: { ...headers, ...(init.headers as object) } });
   if (res.status === 401 && tok) { setToken(null); throw new Error("Sessió caducada"); }
   if (!res.ok) { let msg = `HTTP ${res.status}`; try { msg = (await res.json()).detail ?? msg } catch {} throw new Error(msg); }
   return res.json() as Promise<T>;
+}
+
+function hospitalForm(file: File, mapping: Record<string, string>) {
+  const f = new FormData();
+  f.append("file", file);
+  f.append("mapping", JSON.stringify(mapping));
+  return f;
 }
 
 export const apiClient = {
@@ -106,5 +127,14 @@ export const apiClient = {
   feedback: (reviewed = false) => api<FeedbackRow[]>(`/feedback?reviewed=${reviewed}`),
   createFeedback: (predictionId: number, body: { error_type: string; severity: string; corrected_value?: unknown; reason_text?: string }) =>
     api<{ id: number }>(`/predictions/${predictionId}/feedback`, { method: "POST", body: JSON.stringify(body) }),
+  hospitalCheck: (file: File, mapping: Record<string, string>) =>
+    api<HospitalReport>("/hospital/check", { method: "POST", body: hospitalForm(file, mapping) }),
+  hospitalTrain: (file: File, mapping: Record<string, string>) =>
+    api<HospitalReport>("/hospital/train", { method: "POST", body: hospitalForm(file, mapping) }),
+  hospitalModel: async () => {
+    const res = await fetch("/api/hospital/model", { headers: { Authorization: `Bearer ${getToken()}` } });
+    if (!res.ok) throw new Error("No s'ha pogut descarregar el model");
+    return res.blob();
+  },
   markReviewed: (id: number) => api<{ id: number; reviewed: boolean }>(`/feedback/${id}`, { method: "PATCH" }),
 };

@@ -21,6 +21,10 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pegals}:${POSTGRES_PASSWORD:-pegals}@db:5432/${POSTGRES_DB:-pegals}
       MODEL_PROVIDER: ${MODEL_PROVIDER:-artifact}
       MODEL_ARTIFACT_PATH: /code/models/proact/competing_6m.joblib
+      PROACT_DATA_DIR: /code/proact_data
+    volumes:
+      # Opcional: CSV de PRO-ACT, només per entrenar amb dades d'un hospital (pantalla «Dades d'hospital»)
+      - ${PROACT_DATA_DIR:-../data/raw/proact}:/code/proact_data:ro
     depends_on:
       db:
         condition: service_healthy
