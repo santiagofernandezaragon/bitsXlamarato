@@ -20,17 +20,17 @@ export default function DoctorForm({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const input = "w-full border rounded px-3 py-2";
+  const input = "camp";
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <label className="block"><span className="text-sm">Usuari (login) *</span>
+      <label className="block"><span className="etiqueta">Usuari (login) *</span>
         <input className={input} value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} required /></label>
-      <label className="block"><span className="text-sm">Contrasenya *</span>
+      <label className="block"><span className="etiqueta">Contrasenya *</span>
         <input type="password" className={input} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
-      <label className="block"><span className="text-sm">Repeteix la contrasenya *</span>
+      <label className="block"><span className="etiqueta">Repeteix la contrasenya *</span>
         <input type="password" className={input} value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} required /></label>
-      {err && <p className="text-red-600 text-sm">{err}</p>}
-      <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Crear metge</button>
+      {err && <p role="alert" className="avis-error">{err}</p>}
+      <button className="btn-primary w-full">Crear metge</button>
     </form>
   );
 }

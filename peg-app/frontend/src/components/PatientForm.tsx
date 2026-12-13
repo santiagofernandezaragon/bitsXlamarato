@@ -30,45 +30,45 @@ export default function PatientForm({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const input = "w-full border rounded px-3 py-2";
+  const input = "camp";
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <label className="block"><span className="text-sm">Codi / pseudònim *</span>
+      <label className="block"><span className="etiqueta">Codi / pseudònim *</span>
         <input className={input} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} placeholder="P-101" required /></label>
-      <label className="block"><span className="text-sm">Usuari del pacient a l'app</span>
+      <label className="block"><span className="etiqueta">Usuari del pacient a l'app</span>
         <input className={input} value={f.username} autoCapitalize="none" autoComplete="off"
                onChange={(e) => setF({ ...f, username: e.target.value })} placeholder="el que s'ha creat el pacient" />
-        <span className="text-xs text-gray-500">
+        <span className="text-xs text-gris">
           Connecta la fitxa amb el seu compte. Si encara no en té, deixa-ho buit: ho podràs fer després des de la fitxa.
         </span></label>
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="text-sm">Edat</span>
+        <label className="block"><span className="etiqueta">Edat</span>
           <input type="number" className={input} value={f.age} onChange={(e) => setF({ ...f, age: e.target.value })} /></label>
-        <label className="block"><span className="text-sm">Sexe</span>
+        <label className="block"><span className="etiqueta">Sexe</span>
           <select className={input} value={f.sex} onChange={(e) => setF({ ...f, sex: e.target.value })}>
             <option value="M">M</option><option value="F">F</option>
           </select></label>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="text-sm">Inici</span>
+        <label className="block"><span className="etiqueta">Inici</span>
           <select className={input} value={f.onset_site} onChange={(e) => setF({ ...f, onset_site: e.target.value })}>
             <option value="limb">Limb</option><option value="bulbar">Bulbar</option>
             <option value="spinal">Spinal</option><option value="other">Other</option>
           </select></label>
-        <label className="block"><span className="text-sm">Alçada (cm)</span>
+        <label className="block"><span className="etiqueta">Alçada (cm)</span>
           <input type="number" className={input} value={f.height_cm} onChange={(e) => setF({ ...f, height_cm: e.target.value })} /></label>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <label className="block"><span className="text-sm">Inici de símptomes</span>
+        <label className="block"><span className="etiqueta">Inici de símptomes</span>
           <input type="date" className={input} value={f.onset_date} onChange={(e) => setF({ ...f, onset_date: e.target.value })} /></label>
-        <label className="block"><span className="text-sm">Data de diagnòstic</span>
+        <label className="block"><span className="etiqueta">Data de diagnòstic</span>
           <input type="date" className={input} value={f.diagnosis_date} onChange={(e) => setF({ ...f, diagnosis_date: e.target.value })} /></label>
       </div>
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-gris">
         Les dates són opcionals però el model les fa servir: sense la d'inici, suposa el valor típic de PRO-ACT.
       </p>
-      {err && <p className="text-red-600 text-sm">{err}</p>}
-      <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Crear pacient</button>
+      {err && <p role="alert" className="avis-error">{err}</p>}
+      <button className="btn-primary w-full">Crear pacient</button>
     </form>
   );
 }

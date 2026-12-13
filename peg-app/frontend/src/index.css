@@ -1,3 +1,28 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@font-face {
+  font-family: "Atkinson Next";
+  src: url("./fonts/atkinson-next.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@layer base {
+  body { @apply bg-white text-tinta font-sans antialiased; }
+  h1 { @apply text-3xl font-bold tracking-tight; text-wrap: balance; }
+  h2 { @apply text-lg font-bold; }
+  :focus-visible { outline: 3px solid #88000B; outline-offset: 2px; }
+  .sobre-carmi :focus-visible { outline-color: #fff; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center rounded border border-gris/50 bg-white px-4 py-2 font-semibold text-tinta hover:border-tinta hover:bg-boira; }
+  .btn-primary { @apply inline-flex items-center justify-center rounded border border-carmi bg-carmi px-4 py-2 font-semibold text-white hover:border-carmi-fosc hover:bg-carmi-fosc; }
+  .enllac { @apply font-semibold text-carmi underline decoration-carmi/40 underline-offset-4 hover:decoration-carmi; }
+  .camp { @apply w-full rounded border border-gris/60 bg-white px-3 py-2 text-tinta placeholder:text-gris/80; }
+  .etiqueta { @apply mb-1 block text-sm font-semibold text-tinta; }
+  .avis-error { @apply rounded bg-alarma-clar px-3 py-2 text-sm font-semibold text-alarma-fosc; }
+  .avis-ok { @apply rounded bg-verd-clar px-3 py-2 text-sm font-semibold text-verd; }
+}

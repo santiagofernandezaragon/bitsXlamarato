@@ -30,10 +30,10 @@ export default function PatientAccountForm({ patientId, onDone }: { patientId: n
     }
   }
 
-  const input = "w-full border rounded px-3 py-2";
+  const input = "camp";
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-gris">
         Podrà entrar el seu pes i la FVC. No veurà cap predicció.
         {!exists && " Dona-li l'usuari i la contrasenya: l'app no torna a mostrar la contrasenya ni la pot canviar."}
       </p>
@@ -41,19 +41,19 @@ export default function PatientAccountForm({ patientId, onDone }: { patientId: n
         <label className="flex gap-1"><input type="radio" checked={exists} onChange={() => { setExists(true); setErr(""); }} />Ja té compte</label>
         <label className="flex gap-1"><input type="radio" checked={!exists} onChange={() => { setExists(false); setErr(""); }} />Crear-li un compte</label>
       </div>
-      <label className="block"><span className="text-sm">Usuari *</span>
+      <label className="block"><span className="etiqueta">Usuari *</span>
         <input className={input} value={f.username} maxLength={64} autoComplete="off" autoCapitalize="none"
                onChange={(e) => setF({ ...f, username: e.target.value })} required /></label>
       {!exists && <>
-      <label className="block"><span className="text-sm">Contrasenya inicial *</span>
+      <label className="block"><span className="etiqueta">Contrasenya inicial *</span>
         <input type="password" className={input} value={f.password} maxLength={72} autoComplete="new-password"
                onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
-      <label className="block"><span className="text-sm">Repeteix la contrasenya *</span>
+      <label className="block"><span className="etiqueta">Repeteix la contrasenya *</span>
         <input type="password" className={input} value={f.confirm} maxLength={72} autoComplete="new-password"
                onChange={(e) => setF({ ...f, confirm: e.target.value })} required /></label>
       </>}
-      {err && <p className="text-red-600 text-sm">{err}</p>}
-      <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">{exists ? "Connectar" : "Crear el compte"}</button>
+      {err && <p role="alert" className="avis-error">{err}</p>}
+      <button className="btn-primary w-full">{exists ? "Connectar" : "Crear el compte"}</button>
     </form>
   );
 }

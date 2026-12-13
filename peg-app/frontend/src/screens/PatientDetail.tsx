@@ -5,17 +5,23 @@ import {
   apiClient, type ChartPoint, type FeatureContribution, type Patient, type PredictionRow, type PredictResponse,
   type Summary,
 } from "../api";
+import FirstEventBar from "../components/FirstEventBar";
 import Modal from "../components/Modal";
 import PatientAccountForm from "../components/PatientAccountForm";
+import Semafor from "../components/Semafor";
+import { ERROR_TEXT } from "../feedback";
+import { COLOR } from "../theme";
 
-const BAND_COLOR: Record<string, string> = { low: "#16a34a", medium: "#ca8a04", high: "#dc2626" };
 const BAND_TEXT: Record<string, string> = { low: "per sota de la mitjana", medium: "fins al doble de la mitjana", high: "el doble de la mitjana o més" };
-const WINDOW_STYLE: Record<string, { color: string; bg: string; text: string }> = {
-  oberta: { color: "#16a34a", bg: "bg-green-50 border-green-300", text: "Finestra de gastrostomia oberta" },
-  "tancant-se": { color: "#ca8a04", bg: "bg-yellow-50 border-yellow-300", text: "La finestra s'està tancant" },
-  "risc elevat": { color: "#dc2626", bg: "bg-red-50 border-red-300", text: "Risc elevat: no endarrerir la decisió" },
+const WINDOW_STYLE: Record<string, { bg: string; text: string }> = {
+  oberta: { bg: "bg-verd-clar", text: "Finestra de gastrostomia oberta" },
+  "tancant-se": { bg: "bg-ambre-clar", text: "La finestra s'està tancant" },
+  "risc elevat": { bg: "bg-alarma-clar", text: "Risc elevat: no endarrerir la decisió" },
 };
-const ERROR_TYPES = ["sobreprediccio", "infraprediccio", "moment_equivocat", "dades_incorrectes"];
+const ERROR_TYPES = Object.keys(ERROR_TEXT);
+const CONFIDENCE_TEXT: Record<string, string> = { high: "alta", medium: "mitjana", low: "baixa" };
+const GRID = <CartesianGrid stroke={COLOR.graella} vertical={false} />;
+const AXIS = { fontSize: 13, stroke: COLOR.eix, tickLine: false } as const;
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 /** Valor llegible de la variable (les binàries diuen el que són). */
@@ -37,8 +43,8 @@ function ContribTooltip({ active, payload, unit }: { active?: boolean; unit: str
   if (!active || !payload?.length) return null;
   const f = payload[0].payload;
   return (
-    <div className="bg-white border rounded shadow px-2 py-1 text-sm">
-      <b>{f.name}</b> · valor {f.value} · {f.contribution >= 0 ? "+" : ""}{f.contribution} {unit}
+    <div className="rounded border border-linia bg-white px-3 py-2 text-sm">
+      <b>{f.name}</b>, valor {f.value}: {f.contribution >= 0 ? "+" : ""}{f.contribution} {unit}
     </div>
   );
 }
@@ -47,11 +53,11 @@ function ContribChart({ bars, colorPos, colorNeg, unit }: { bars: ContribBar[]; 
   return (
     <ResponsiveContainer width="100%" height={Math.max(160, bars.length * 30)}>
       <BarChart data={bars} layout="vertical" margin={{ left: 10 }}>
-        <CartesianGrid strokeDasharray="3 3" />
-        <XAxis type="number" fontSize={12} />
-        <YAxis type="category" dataKey="name" width={210} fontSize={12} />
-        <Tooltip content={<ContribTooltip unit={unit} />} />
-        <Bar dataKey="contribution">
+        <CartesianGrid stroke={COLOR.graella} horizontal={false} />
+        <XAxis type="number" {...AXIS} />
+        <YAxis type="category" dataKey="name" width={210} {...AXIS} />
+        <Tooltip cursor={{ fill: "#F5F5F6" }} content={<ContribTooltip unit={unit} />} />
+        <Bar dataKey="contribution" isAnimationActive={false}>
           {bars.map((b, i) => <Cell key={i} fill={b.contribution >= 0 ? colorPos : colorNeg} fillOpacity={b.imputed ? 0.35 : 1} />)}
         </Bar>
       </BarChart>
@@ -83,9 +89,9 @@ function ClinicalDataForm({ patient, onSaved }: { patient: Patient; onSaved: () 
     }
   }
   const date = (k: keyof typeof f, label: string) => (
-    <label className="block text-sm"><span className="text-gray-700">{label}</span>
+    <label className="block text-sm"><span className="etiqueta">{label}</span>
       <input type="date" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}
-             className="w-full border rounded px-2 py-1" /></label>
+             className="camp" /></label>
   );
   return (
     <form onSubmit={save} className="grid gap-3 sm:grid-cols-5 items-end">
@@ -93,12 +99,12 @@ function ClinicalDataForm({ patient, onSaved }: { patient: Patient; onSaved: () 
       {date("diagnosis_date", "Diagnòstic")}
       {date("peg_date", "PEG feta")}
       {date("niv_date", "VNI iniciada")}
-      <label className="block text-sm"><span className="text-gray-700">Alçada (cm)</span>
+      <label className="block text-sm"><span className="etiqueta">Alçada (cm)</span>
         <input type="number" value={f.height_cm} onChange={(e) => setF({ ...f, height_cm: e.target.value })}
-               className="w-full border rounded px-2 py-1" /></label>
+               className="camp" /></label>
       <div className="sm:col-span-5 flex items-center gap-3">
-        <button className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">Desar</button>
-        {msg && <span className="text-sm text-blue-700">{msg}</span>}
+        <button className="btn">Desar</button>
+        {msg && <span className="text-sm font-semibold">{msg}</span>}
       </div>
     </form>
   );
@@ -113,12 +119,12 @@ function Prediction({ pred, view }: { pred: PredictResponse; view: "prob" | "tim
   if (view === "prob") {
     return (
       <div className="flex flex-wrap items-center gap-4">
-        <span className="text-4xl font-bold" style={{ color: BAND_COLOR[pred.risk_band] }}>
+        <span className="text-4xl font-bold tracking-tight">
           {pct(pred.prob_peg_6m.value)}
         </span>
-        <div className="text-sm text-gray-600">
+        <div className="text-sm text-gris">
           {c ? "Probabilitat que la PEG sigui el primer esdeveniment en 6 mesos" : "Probabilitat de PEG en 6 mesos"}
-          {base.peg != null && <> · mitjana de la població {pct(base.peg)} ({BAND_TEXT[pred.risk_band]})</>}
+          {base.peg != null && <>. Mitjana de la població: {pct(base.peg)} ({BAND_TEXT[pred.risk_band]})</>}
           <br />{ci}
         </div>
       </div>
@@ -127,9 +133,9 @@ function Prediction({ pred, view }: { pred: PredictResponse; view: "prob" | "tim
   if (pred.time_band) {
     return (
       <div>
-        <p className="text-2xl font-bold text-gray-800">PEG: {pred.time_band}</p>
+        <p className="text-2xl font-bold">PEG: {pred.time_band}</p>
         <table className="mt-2 text-sm">
-          <thead><tr className="text-gray-500"><th className="pr-4 text-left">Primer esdeveniment en…</th>
+          <thead><tr className="text-gris"><th className="pr-4 text-left">Primer esdeveniment en…</th>
             <th className="pr-4">PEG</th><th className="pr-4">VNI</th><th className="pr-4">Mort</th><th>Cap</th></tr></thead>
           <tbody>
             {(pred.horizons ?? []).map((h) => (
@@ -139,7 +145,7 @@ function Prediction({ pred, view }: { pred: PredictResponse; view: "prob" | "tim
             ))}
           </tbody>
         </table>
-        <p className="text-xs text-gray-500 mt-1">
+        <p className="text-sm text-gris mt-1">
           El model no estima una mediana de temps: només diu què és més probable que arribi primer dins l'horitzó.
         </p>
       </div>
@@ -148,10 +154,10 @@ function Prediction({ pred, view }: { pred: PredictResponse; view: "prob" | "tim
   const t = pred.expected_time_to_peg_months;
   return t ? (
     <div className="flex items-center gap-4">
-      <span className="text-4xl font-bold" style={{ color: BAND_COLOR[pred.risk_band] }}>{t.median.toFixed(1)} mesos</span>
-      <span className="text-sm text-gray-600">IC: {t.ci_low.toFixed(1)}–{t.ci_high.toFixed(1)} mesos</span>
+      <span className="text-4xl font-bold tracking-tight">{t.median.toFixed(1)} mesos</span>
+      <span className="text-sm text-gris">IC: {t.ci_low.toFixed(1)}–{t.ci_high.toFixed(1)} mesos</span>
     </div>
-  ) : <p className="text-gray-600">Aquest model no dona temps estimat.</p>;
+  ) : <p className="text-gris">Aquest model no dona temps estimat.</p>;
 }
 
 export default function PatientDetail() {
@@ -214,7 +220,7 @@ export default function PatientDetail() {
     setFbOpen(false);
   }
 
-  if (error) return <main className="p-8"><p className="text-red-600">{error}</p></main>;
+  if (error) return <main className="p-8"><p role="alert" className="avis-error">{error}</p></main>;
   if (!summary) return <main className="p-8">Carregant…</main>;
   const pred = summary.latest_prediction;
   const pt = summary.patient;
@@ -224,38 +230,38 @@ export default function PatientDetail() {
   const missingDates = !pt.onset_date;
 
   return (
-    <main className="max-w-5xl mx-auto p-4 sm:p-8 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <main className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-8 sm:py-10">
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">{pt.code}</h1>
-          <p className="text-sm text-gray-600">
-            {pt.age ?? "?"} anys · {pt.sex ?? "?"} · inici {pt.onset_site ?? "?"}
-            {pt.onset_date && <> · símptomes des de {pt.onset_date}</>}
-            {pt.peg_date && <> · PEG {pt.peg_date}</>}
-            {pt.niv_date && <> · VNI {pt.niv_date}</>}
+          <p className="mb-2"><Link to="/" className="enllac">Tots els pacients</Link></p>
+          <h1>{pt.code}</h1>
+          <p className="text-sm text-gris">
+            {pt.age ?? "?"} anys, {pt.sex ?? "?"}, inici {pt.onset_site ?? "?"}
+            {pt.onset_date && <>, símptomes des de {pt.onset_date}</>}
+            {pt.peg_date && <>, PEG {pt.peg_date}</>}
+            {pt.niv_date && <>, VNI {pt.niv_date}</>}
           </p>
           {summary.account_username && (
-            <p className="text-sm text-gray-600">Accés del pacient a l'app: usuari <b>{summary.account_username}</b>{" "}
-              <button onClick={unlink} className="text-blue-600 hover:underline">Desconnectar</button></p>
+            <p className="text-sm text-gris">Accés del pacient a l'app: usuari <b>{summary.account_username}</b>{" "}
+              <button onClick={unlink} className="enllac">Desconnectar</button></p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
           {!summary.account_username && (
-            <button onClick={() => setShowAccount(true)} className="px-4 py-2 border rounded hover:bg-gray-50">
+            <button onClick={() => setShowAccount(true)} className="btn">
               Donar accés al pacient
             </button>
           )}
-          <button onClick={() => setShowDates(!showDates)} className="px-4 py-2 border rounded hover:bg-gray-50">
+          <button onClick={() => setShowDates(!showDates)} className="btn">
             Dades clíniques
           </button>
-          <Link to={`/patients/${pid}/visit`} className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-            + Visita
+          <Link to={`/patients/${pid}/visit`} className="btn-primary">
+            Nova visita
           </Link>
-          <Link to="/" className="px-4 py-2 border rounded">← Llista</Link>
         </div>
       </header>
 
-      {accountMsg && <p className="text-green-700 bg-green-50 rounded px-3 py-2">{accountMsg}</p>}
+      {accountMsg && <p role="status" className="avis-ok">{accountMsg}</p>}
       {showAccount && (
         <Modal title={`Donar accés a ${pt.code}`} onClose={() => setShowAccount(false)}>
           <PatientAccountForm patientId={pid} onDone={(u) => {
@@ -265,10 +271,10 @@ export default function PatientDetail() {
       )}
 
       {(showDates || missingDates) && (
-        <section className="bg-white shadow rounded-lg p-4">
-          <h2 className="font-semibold mb-1">Dades clíniques</h2>
+        <section className="rounded-lg bg-boira p-5">
+          <h2 className="mb-2">Dades clíniques</h2>
           {missingDates && (
-            <p className="text-sm text-amber-700 mb-2">
+            <p className="mb-4 font-semibold text-ambre-fosc">
               Falta la data d'inici de símptomes: el model suposa el valor típic de PRO-ACT i la predicció és menys fiable.
             </p>
           )}
@@ -277,172 +283,161 @@ export default function PatientDetail() {
       )}
 
       {pred?.after_event && (
-        <p className="bg-gray-100 border border-gray-300 rounded p-3 text-gray-800">
+        <p className="rounded bg-boira p-4 font-semibold">
           Aquest pacient ja té PEG o VNI: la predicció de "quin arriba primer" ja no és aplicable.
         </p>
       )}
 
       {pred && (
-        <section className="bg-white shadow rounded-lg p-6 space-y-4">
+        <section className="space-y-10">
           {pred.window && w && (
-            <div className={`border rounded-lg p-4 ${w.bg}`}>
-              <div className="flex items-center gap-3">
-                <span className="inline-block w-5 h-5 rounded-full" style={{ background: w.color }} />
-                <span className="text-xl font-bold">{w.text}</span>
-                <span className="text-sm text-gray-600">({pred.window.label})</span>
+            <div className={`flex items-start gap-5 rounded-lg p-5 ${w.bg}`}>
+              <Semafor estat={pred.window.label} gran />
+              <div>
+                <h2 className="text-2xl">{w.text}</h2>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {pred.window.reasons.map((r) => <li key={r}>{r}</li>)}
+                </ul>
               </div>
-              <ul className="mt-2 text-sm list-disc pl-6">
-                {pred.window.reasons.map((r) => <li key={r}>{r}</li>)}
-              </ul>
             </div>
           )}
 
           {c && (
             <div>
-              <p className="text-sm text-gray-600 mb-2">Primer esdeveniment en els propers {c.horizon_months} mesos (sumen 100%):</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                {([["PEG", c.p_peg_first, c.base_risk?.peg], ["VNI", c.p_niv_first, c.base_risk?.niv],
-                   ["Mort", c.p_death_first, c.base_risk?.death], ["Cap dels tres", c.p_none, undefined]] as const)
-                  .map(([name, p, b]) => (
-                    <div key={name} className="bg-gray-50 rounded p-2">
-                      <div className="text-2xl font-bold">{pct(p)}</div>
-                      <div className="text-sm">{name}</div>
-                      {b != null && <div className="text-xs text-gray-500">població {pct(b)}</div>}
-                    </div>
-                  ))}
-              </div>
-              <p className="text-sm mt-2">
+              <h2 className="text-2xl">Què arribarà primer en els propers {c.horizon_months} mesos</h2>
+              <p className="mb-4 text-gris">Els quatre casos sumen 100%.</p>
+              <FirstEventBar c={c} gran />
+              <p className="mt-5">
                 Si arriben, la VNI vindria abans que la PEG amb probabilitat <b>{pct(c.p_niv_before_peg)}</b>.
               </p>
             </div>
           )}
 
           <div>
-            <div className="flex gap-2 mb-3">
-              <button onClick={() => setView("prob")}
-                      className={`px-3 py-1 rounded ${view === "prob" ? "bg-blue-600 text-white" : "bg-gray-100"}`}>
+            <div className="mb-4 inline-flex rounded border border-carmi p-0.5">
+              <button onClick={() => setView("prob")} aria-pressed={view === "prob"}
+                      className={`rounded-sm px-4 py-1.5 font-semibold ${view === "prob" ? "bg-carmi text-white" : "text-carmi hover:bg-carmi-clar"}`}>
                 Necessitat (6 mesos)
               </button>
-              <button onClick={() => setView("time")}
-                      className={`px-3 py-1 rounded ${view === "time" ? "bg-blue-600 text-white" : "bg-gray-100"}`}>
+              <button onClick={() => setView("time")} aria-pressed={view === "time"}
+                      className={`rounded-sm px-4 py-1.5 font-semibold ${view === "time" ? "bg-carmi text-white" : "text-carmi hover:bg-carmi-clar"}`}>
                 Temps estimat
               </button>
             </div>
             <Prediction pred={pred} view={view} />
           </div>
 
-          <p className="text-sm text-gray-600">
-            Confiança: <b>{pred.confidence.level}</b>
+          <p className="max-w-prose text-lg">{pred.explanation}</p>
+          <div className="max-w-prose text-sm text-gris">
+            <p>Confiança: <b>{CONFIDENCE_TEXT[pred.confidence.level] ?? pred.confidence.level}</b></p>
             {pred.confidence.reasons.length > 0 && (
               <ul className="list-disc pl-6">{pred.confidence.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
             )}
             Model: {pred.model_version}
-            {pred.landmark_visit_date && <> · predicció a partir de la visita del {pred.landmark_visit_date}</>}
-            {" "}· amb data del {summary.latest_prediction_at}
-          </p>
-          <p className="text-gray-800 bg-gray-50 rounded p-3">{pred.explanation}</p>
+            {pred.landmark_visit_date && <>, predicció a partir de la visita del {pred.landmark_visit_date}</>}
+            {" "}amb data del {summary.latest_prediction_at}
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button onClick={recalc} className="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">Recalcular ara</button>
-            <button onClick={() => setFbOpen(!fbOpen)} className="px-3 py-1 bg-orange-100 text-orange-800 rounded hover:bg-orange-200">
+            <button onClick={recalc} className="btn">Recalcular ara</button>
+            <button onClick={() => setFbOpen(!fbOpen)} className="btn">
               La predicció és errònia
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-gray-600">What-if:</span>
-            <span>i si la FVC caigués un</span>
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-boira p-5">
+            <span className="font-semibold">I si la FVC caigués un</span>
             <input type="number" value={simFvcDrop} onChange={(e) => setSimFvcDrop(e.target.value)}
-                   className="w-16 border rounded px-2 py-1" /> %?
-            <button onClick={whatIf} className="px-3 py-1 bg-indigo-100 text-indigo-800 rounded hover:bg-indigo-200">
+                   aria-label="Caiguda de la FVC en percentatge" className="camp !w-20" /> %?
+            <button onClick={whatIf} className="btn">
               Simular
             </button>
             {sim && (
-              <span className="text-indigo-800 font-semibold">
-                SIMULACIÓ ({sim.text}): {sim.pred.window ? `semàfor ${sim.pred.window.label} · ` : ""}
+              <span className="w-full font-semibold">
+                Simulació ({sim.text}): {sim.pred.window ? `semàfor ${sim.pred.window.label}, ` : ""}
                 PEG {pct(sim.pred.prob_peg_6m.value)}
-                {sim.pred.competing && <> · VNI {pct(sim.pred.competing.p_niv_first)}</>}
+                {sim.pred.competing && <>, VNI {pct(sim.pred.competing.p_niv_first)}</>}
               </span>
             )}
           </div>
           {fbOpen && (
-            <form onSubmit={submitFeedback} className="bg-orange-50 border border-orange-200 rounded p-4 space-y-2">
+            <form onSubmit={submitFeedback} className="space-y-3 rounded-lg bg-boira p-5">
               <div className="flex gap-2 flex-wrap">
                 <select value={fb.error_type} onChange={(e) => setFb({ ...fb, error_type: e.target.value })}
-                        className="border rounded px-2 py-1">
-                  {ERROR_TYPES.map((t) => <option key={t}>{t}</option>)}
+                        className="camp sm:!w-auto">
+                  {ERROR_TYPES.map((t) => <option key={t} value={t}>{ERROR_TEXT[t]}</option>)}
                 </select>
                 <select value={fb.severity} onChange={(e) => setFb({ ...fb, severity: e.target.value })}
-                        className="border rounded px-2 py-1">
+                        className="camp sm:!w-auto">
                   <option value="lleu">error lleu</option>
                   <option value="greu">error greu (revisar model)</option>
                 </select>
                 <input value={fb.corrected} onChange={(e) => setFb({ ...fb, corrected: e.target.value })}
-                       placeholder="Valor corregit (opcional)" className="border rounded px-2 py-1 flex-1" />
+                       placeholder="Valor corregit (opcional)" className="camp sm:!w-auto sm:flex-1" />
               </div>
               <textarea value={fb.reason} onChange={(e) => setFb({ ...fb, reason: e.target.value })}
-                        placeholder="Raó (opcional)" className="w-full border rounded px-2 py-1" rows={2} />
-              <button className="bg-orange-600 text-white px-3 py-1 rounded hover:bg-orange-700">Enviar feedback</button>
+                        placeholder="Raó (opcional)" className="camp" rows={2} />
+              <button className="btn-primary">Enviar feedback</button>
             </form>
           )}
-          {fbMsg && <p className="text-green-700 text-sm">{fbMsg}</p>}
+          {fbMsg && <p role="status" className="avis-ok">{fbMsg}</p>}
         </section>
       )}
 
       {/* Gràfics (punt 3.3) */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="bg-white shadow rounded-lg p-4">
-          <h2 className="font-semibold mb-2">Corba de risc (primer esdeveniment en 6 mesos)</h2>
-          <ResponsiveContainer width="100%" height={220}>
+      <div className="grid gap-x-12 gap-y-10 border-t border-linia pt-10 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-4">Corba de risc (primer esdeveniment en 6 mesos)</h2>
+          <ResponsiveContainer width="100%" height={260}>
             <LineChart data={preds.filter((p) => p.prob_peg_6m).map((p) => ({
               date: p.landmark_date, peg: Number((p.prob_peg_6m!.value * 100).toFixed(1)),
               vni: p.competing ? Number((p.competing.p_niv_first * 100).toFixed(1)) : undefined,
             }))}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" fontSize={12} />
-              <YAxis unit="%" domain={[0, 100]} fontSize={12} />
+              {GRID}
+              <XAxis dataKey="date" {...AXIS} />
+              <YAxis unit="%" domain={[0, 100]} {...AXIS} />
               <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="peg" name="PEG" stroke="#7c3aed" dot />
-              <Line type="monotone" dataKey="vni" name="VNI" stroke="#2563eb" dot />
+              <Legend iconType="plainline" iconSize={26} />
+              <Line type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="peg" name="PEG" stroke={COLOR.peg} dot />
+              <Line type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="vni" name="VNI" stroke={COLOR.vni} dot />
             </LineChart>
           </ResponsiveContainer>
         </section>
 
-        <section className="bg-white shadow rounded-lg p-4">
-          <h2 className="font-semibold mb-2">Evolució bulbar / respiratòria / FVC% / pes</h2>
-          <ResponsiveContainer width="100%" height={220}>
+        <section>
+          <h2 className="mb-4">Evolució: deglució i pes (carmí), respiració (blau)</h2>
+          <ResponsiveContainer width="100%" height={260}>
             <LineChart data={series}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" fontSize={12} />
-              <YAxis yAxisId="l" domain={[0, 12]} fontSize={12} />
-              <YAxis yAxisId="r" orientation="right" fontSize={12} />
+              {GRID}
+              <XAxis dataKey="date" {...AXIS} />
+              <YAxis yAxisId="l" domain={[0, 12]} {...AXIS} />
+              <YAxis yAxisId="r" orientation="right" {...AXIS} />
               <Tooltip />
-              <Legend />
-              <Line yAxisId="l" type="monotone" dataKey="bulbar" stroke="#7c3aed" name="Bulbar (0–12)" dot connectNulls />
-              <Line yAxisId="l" type="monotone" dataKey="respiratory" stroke="#2563eb" name="Respiratòria (0–12)" dot connectNulls />
-              <Line yAxisId="r" type="monotone" dataKey="fvc_pct" stroke="#dc2626" name="FVC%" dot connectNulls />
-              <Line yAxisId="r" type="monotone" dataKey="weight_kg" stroke="#059669" name="Pes kg" dot connectNulls />
+              <Legend iconType="plainline" iconSize={26} />
+              <Line yAxisId="l" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="bulbar" stroke={COLOR.peg} name="Bulbar (0–12)" dot connectNulls />
+              <Line yAxisId="l" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="respiratory" stroke={COLOR.vni} name="Respiratòria (0–12)" dot connectNulls />
+              <Line yAxisId="r" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="fvc_pct" stroke={COLOR.vni} strokeDasharray="6 4" name="FVC%" dot={{ strokeDasharray: "0" }} connectNulls />
+              <Line yAxisId="r" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="weight_kg" stroke={COLOR.peg} strokeDasharray="6 4" name="Pes kg" dot={{ strokeDasharray: "0" }} connectNulls />
             </LineChart>
           </ResponsiveContainer>
         </section>
 
-        <section className="bg-white shadow rounded-lg p-4">
-          <h2 className="font-semibold">Què mou el risc de PEG</h2>
-          <p className="text-xs text-gray-500 mb-2">
+        <section>
+          <h2>Què mou el risc de PEG</h2>
+          <p className="text-sm text-gris mb-2">
             {realModel
-              ? "Punts de probabilitat que guanya (vermell) o perd (verd) la PEG com a primer esdeveniment pel valor d'aquest pacient, comparat amb tenir el valor típic de la població."
-              : "Contribució de cada variable al risc (vermell puja, verd baixa)."}
+              ? "Punts de probabilitat que guanya (carmí) o perd (gris) la PEG com a primer esdeveniment pel valor d'aquest pacient, comparat amb tenir el valor típic de la població."
+              : "Contribució de cada variable al risc (carmí puja, gris baixa)."}
           </p>
           <ContribChart bars={toBars(pred?.feature_contributions, realModel ? 100 : 1)}
-                        colorPos="#dc2626" colorNeg="#16a34a" unit={realModel ? "punts" : ""} />
+                        colorPos={COLOR.peg} colorNeg={COLOR.baixa} unit={realModel ? "punts" : ""} />
         </section>
 
         {(pred?.window_contributions?.length ?? 0) > 0 && (
-          <section className="bg-white shadow rounded-lg p-4">
-            <h2 className="font-semibold">Què decideix si arriba abans la VNI o la PEG</h2>
-            <p className="text-xs text-gray-500 mb-2">
-              Blau: empeny cap a VNI primer. Lila: cap a PEG primer. (Pes en escala logit, respecte d'un pacient mitjà.)
+          <section>
+            <h2>Què decideix si arriba abans la VNI o la PEG</h2>
+            <p className="text-sm text-gris mb-2">
+              Blau: empeny cap a VNI primer. Carmí: cap a PEG primer. (Pes en escala logit, respecte d'un pacient mitjà.)
             </p>
-            <ContribChart bars={toBars(pred?.window_contributions, 1)} colorPos="#2563eb" colorNeg="#7c3aed" unit="logit" />
+            <ContribChart bars={toBars(pred?.window_contributions, 1)} colorPos={COLOR.vni} colorNeg={COLOR.peg} unit="logit" />
           </section>
         )}
       </div>

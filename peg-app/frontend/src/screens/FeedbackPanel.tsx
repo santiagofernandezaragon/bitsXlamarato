@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient, type FeedbackRow } from "../api";
+import { ERROR_TEXT } from "../feedback";
 
 export default function FeedbackPanel() {
   const [items, setItems] = useState<FeedbackRow[]>([]);
@@ -14,20 +15,20 @@ export default function FeedbackPanel() {
   }
 
   return (
-    <main className="max-w-3xl mx-auto p-4 sm:p-8">
-      <h1 className="text-2xl font-bold mb-4">Feedback pendent de revisió</h1>
-      {error && <p className="text-red-600">{error}</p>}
-      {items.length === 0 && <p className="text-gray-500">No hi ha casos pendents. 🎉</p>}
-      <div className="space-y-3">
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-8 sm:py-10">
+      <h1 className="mb-8">Feedback pendent de revisió</h1>
+      {error && <p role="alert" className="avis-error">{error}</p>}
+      {items.length === 0 && !error && <p className="text-gris">No hi ha casos pendents.</p>}
+      <div className="divide-y divide-linia border-linia">
         {items.map((f) => (
-          <div key={f.id} className="bg-white shadow rounded-lg p-4 flex flex-wrap justify-between gap-2">
+          <div key={f.id} className="py-5 flex flex-wrap justify-between gap-2">
             <div>
-              <p className="font-semibold">Predicció #{f.prediction_id} · {f.error_type} · {f.severity}</p>
-              {f.reason_text && <p className="text-sm text-gray-600">{f.reason_text}</p>}
-              <p className="text-xs text-gray-400">{new Date(f.created_at).toLocaleString()}</p>
+              <p className="font-bold">Predicció {f.prediction_id}: {ERROR_TEXT[f.error_type] ?? f.error_type} ({f.severity})</p>
+              {f.reason_text && <p className="text-tinta">{f.reason_text}</p>}
+              <p className="text-sm text-gris">{new Date(f.created_at).toLocaleString()}</p>
             </div>
-            <button onClick={() => mark(f.id)} className="self-center bg-green-600 text-white px-3 py-1 rounded hover:bg-green-700">
-              Marcar revisat
+            <button onClick={() => mark(f.id)} className="btn self-center">
+              Marcar com a revisat
             </button>
           </div>
         ))}
