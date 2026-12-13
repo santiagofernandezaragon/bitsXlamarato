@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import Login from "./screens/Login";
 import Register from "./screens/Register";
@@ -14,9 +14,14 @@ const ROLE_TEXT: Record<string, string> = { admin: "administrador", doctor: "met
 function SessionBar() {
   const { username, role, logout } = useAuth();
   return (
-    <nav className="bg-white border-b px-4 py-2 flex justify-end items-center gap-3 text-sm">
-      <span className="text-gray-600">{username} ({ROLE_TEXT[role ?? ""] ?? role})</span>
-      <button onClick={logout} className="px-3 py-1 border rounded hover:bg-gray-100">Tancar sessió</button>
+    <nav className="sobre-carmi bg-carmi text-white">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-8">
+        <Link to="/" className="text-xl font-bold">PEG-ALS</Link>
+        <div className="flex items-center gap-4 text-sm">
+          <span>{username} ({ROLE_TEXT[role ?? ""] ?? role})</span>
+          <button onClick={logout} className="rounded border border-white/60 px-3 py-1.5 font-semibold hover:bg-white hover:text-carmi">Tancar sessió</button>
+        </div>
+      </div>
     </nav>
   );
 }

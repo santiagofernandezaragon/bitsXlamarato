@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import Entrada from "../components/Entrada";
 
 /** Registre del pacient. Els metges no es registren: els crea l'administrador. */
 export default function Register() {
@@ -24,25 +25,26 @@ export default function Register() {
     }
   }
 
-  const input = "w-full border rounded px-3 py-2";
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <form onSubmit={onSubmit} className="bg-white shadow rounded-lg p-8 w-full max-w-sm space-y-4">
-        <h1 className="text-2xl font-bold text-center">Crea el teu compte</h1>
-        <p className="text-sm text-gray-600">
+    <Entrada>
+      <form onSubmit={onSubmit} className="space-y-5">
+        <h1>Crea el teu compte</h1>
+        <p className="text-gris">
           Per a pacients. Després, digues el teu nom d'usuari al teu metge perquè el connecti amb la teva fitxa.
         </p>
-        <input className={input} placeholder="Usuari" value={f.username} maxLength={64}
-               autoCapitalize="none" autoComplete="username"
-               onChange={(e) => setF({ ...f, username: e.target.value })} required />
-        <input className={input} type="password" placeholder="Contrasenya" value={f.password} maxLength={72}
-               autoComplete="new-password" onChange={(e) => setF({ ...f, password: e.target.value })} required />
-        <input className={input} type="password" placeholder="Repeteix la contrasenya" value={f.confirm} maxLength={72}
-               autoComplete="new-password" onChange={(e) => setF({ ...f, confirm: e.target.value })} required />
-        {error && <p className="text-red-600 text-sm">{error}</p>}
-        <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Crear el compte</button>
-        <p className="text-sm text-center"><Link to="/login" className="text-blue-600 hover:underline">Ja tinc compte</Link></p>
+        <label className="block"><span className="etiqueta">Usuari</span>
+          <input className="camp" value={f.username} maxLength={64} autoCapitalize="none" autoComplete="username"
+                 onChange={(e) => setF({ ...f, username: e.target.value })} required /></label>
+        <label className="block"><span className="etiqueta">Contrasenya (mínim 6 caràcters)</span>
+          <input className="camp" type="password" value={f.password} maxLength={72} autoComplete="new-password"
+                 onChange={(e) => setF({ ...f, password: e.target.value })} required /></label>
+        <label className="block"><span className="etiqueta">Repeteix la contrasenya</span>
+          <input className="camp" type="password" value={f.confirm} maxLength={72} autoComplete="new-password"
+                 onChange={(e) => setF({ ...f, confirm: e.target.value })} required /></label>
+        {error && <p role="alert" className="avis-error">{error}</p>}
+        <button className="btn-primary w-full">Crear el compte</button>
+        <p><Link to="/login" className="enllac">Ja tinc compte</Link></p>
       </form>
-    </main>
+    </Entrada>
   );
 }

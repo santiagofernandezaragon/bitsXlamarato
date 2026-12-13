@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import { apiClient, type ChartPoint } from "../api";
 import { useAuth } from "../auth";
+import { COLOR } from "../theme";
 
 /** Fase 6, pantalles 5-6 (punt 8): inici senzill + historial de pes. El pacient NO veu prediccions. */
 export default function PatientHome() {
@@ -43,7 +44,7 @@ export default function PatientHome() {
         date: new Date().toISOString().slice(0, 10), weight_kg: w,
         fvc_pct: fvc ? f : undefined, notes: notes || undefined,
       });
-      setMsg("Registrat! Gràcies.");
+      setMsg("Enviat. El teu metge ja ho pot veure.");
       setWeight(""); setFvc(""); setNotes("");
       loadCharts(patientId);
     } catch (e2) {
@@ -55,52 +56,52 @@ export default function PatientHome() {
     .map((p) => ({ date: p.date, pes: p.weight_kg }));
 
   if (unlinked) return (
-    <main className="max-w-lg mx-auto p-4 sm:p-8">
-      <section className="bg-white shadow rounded-lg p-6 space-y-3">
-        <h1 className="text-2xl font-bold">Hola, {username}!</h1>
+    <main className="mx-auto max-w-xl px-4 py-8 text-lg sm:px-8 sm:py-10">
+      <section className="space-y-4">
+        <h1>Hola, {username}!</h1>
         <p>El teu compte ja està creat. Ara cal que el teu metge el connecti amb la teva fitxa.</p>
-        <p>Digues-li el teu nom d'usuari: <b className="text-lg">{username}</b></p>
-        <button onClick={loadOwn} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Ja m'ha connectat</button>
+        <p className="rounded bg-carmi-clar px-4 py-3">Digues-li el teu nom d'usuari: <b className="text-2xl text-carmi">{username}</b></p>
+        <button onClick={loadOwn} className="btn-primary min-h-12">Ja m'ha connectat</button>
       </section>
     </main>
   );
 
   return (
-    <main className="max-w-lg mx-auto p-4 sm:p-8 space-y-6">
-      <h1 className="text-2xl font-bold">Com estàs avui, {username}?</h1>
-      <form onSubmit={onSubmit} className="bg-white shadow rounded-lg p-6 space-y-4">
+    <main className="mx-auto max-w-xl space-y-12 px-4 py-8 text-lg sm:px-8 sm:py-10">
+      <form onSubmit={onSubmit} className="space-y-6">
+        <h1>Com estàs avui, {username}?</h1>
         <label className="block">
-          <span className="text-sm text-gray-700">Pes (kg) *</span>
+          <span className="etiqueta !text-base">Pes (kg) *</span>
           <input type="number" step="0.1" value={weight} onChange={(e) => setWeight(e.target.value)}
-                 className="w-full border rounded px-3 py-2" placeholder="p. ex. 70.5" required />
+                 className="camp min-h-12" placeholder="p. ex. 70.5" required />
         </label>
         <label className="block">
-          <span className="text-sm text-gray-700">FVC % (opcional, si tens esperòmetre)</span>
+          <span className="etiqueta !text-base">FVC % (opcional, si tens esperòmetre)</span>
           <input type="number" step="0.1" value={fvc} onChange={(e) => setFvc(e.target.value)}
-                 className="w-full border rounded px-3 py-2" placeholder="p. ex. 78" />
+                 className="camp min-h-12" placeholder="p. ex. 78" />
         </label>
         <label className="block">
-          <span className="text-sm text-gray-700">Notes (com menges, tos...)</span>
+          <span className="etiqueta !text-base">Notes (com menges, tos...)</span>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)}
-                    className="w-full border rounded px-3 py-2" rows={3} />
+                    className="camp min-h-12" rows={3} />
         </label>
-        {err && <p className="text-red-600 text-sm">{err}</p>}
-        {msg && <p className="text-green-700 text-sm">{msg}</p>}
-        <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Enviar</button>
+        {err && <p role="alert" className="avis-error !text-base">{err}</p>}
+        {msg && <p role="status" className="avis-ok !text-base">{msg}</p>}
+        <button className="btn-primary min-h-14 w-full text-xl">Enviar</button>
       </form>
 
-      <section className="bg-white shadow rounded-lg p-4">
-        <h2 className="font-semibold mb-2">El teu pes</h2>
+      <section className="border-t border-linia pt-8">
+        <h2 className="mb-4 text-xl">El teu pes</h2>
         {weightSeries.length === 0 ? (
-          <p className="text-gray-500 text-sm">Encara no hi ha registres.</p>
+          <p className="text-gris">Encara no hi ha registres.</p>
         ) : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={weightSeries}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" fontSize={12} />
-              <YAxis fontSize={12} domain={["auto", "auto"]} />
+              <CartesianGrid stroke={COLOR.graella} vertical={false} />
+              <XAxis dataKey="date" fontSize={14} stroke={COLOR.eix} tickLine={false} />
+              <YAxis fontSize={14} stroke={COLOR.eix} tickLine={false} domain={["auto", "auto"]} />
               <Tooltip />
-              <Line type="monotone" dataKey="pes" stroke="#059669" dot />
+              <Line type="linear" isAnimationActive={false} dataKey="pes" name="Pes (kg)" stroke={COLOR.peg} strokeWidth={3} dot={{ r: 5, fill: COLOR.peg }} />
             </LineChart>
           </ResponsiveContainer>
         )}

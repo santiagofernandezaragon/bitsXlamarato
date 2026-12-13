@@ -52,7 +52,7 @@ export default function VisitForm() {
       setMsg(p
         ? `Visita registrada. Nova predicció: semàfor ${p.window ? WINDOW_TEXT[p.window.label] : p.risk_band}, `
           + `PEG com a primer esdeveniment en 6 mesos ${(p.prob_peg_6m.value * 100).toFixed(0)}%`
-          + (r.prediction_stale ? " — desactualitzada" : "")
+          + (r.prediction_stale ? " (desactualitzada)" : "")
         : `Visita registrada.${r.prediction_error ? ` No s'ha pogut predir: ${r.prediction_error}` : ""}`);
       setTimeout(() => nav(`/patients/${pid}`), 1500);
     } catch (err) {
@@ -62,38 +62,38 @@ export default function VisitForm() {
 
   const field = (k: "date" | "fvc" | "weight", label: string, ph: string, type = "number") => (
     <label className="block">
-      <span className="text-sm text-gray-700">{label}</span>
+      <span className="etiqueta">{label}</span>
       <input type={type} value={f[k]} placeholder={ph}
              onChange={(e) => setF({ ...f, [k]: e.target.value })}
-             className="w-full border rounded px-3 py-2" />
-      {errs[k] && <span className="text-red-600 text-xs">{errs[k]}</span>}
+             className="camp" />
+      {errs[k] && <span className="text-sm font-semibold text-alarma-fosc">{errs[k]}</span>}
     </label>
   );
 
   return (
-    <main className="max-w-2xl mx-auto p-4 sm:p-8">
-      <h1 className="text-2xl font-bold mb-4">Nova visita — pacient {id}</h1>
-      <form onSubmit={onSubmit} className="bg-white shadow rounded-lg p-6 space-y-5">
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-10">
+      <h1 className="mb-8">Nova visita del pacient {id}</h1>
+      <form onSubmit={onSubmit} className="space-y-8">
         {field("date", "Data", "", "date")}
 
         <fieldset>
-          <legend className="font-semibold">ALSFRS-R</legend>
-          <p className="text-xs text-gray-500 mb-3">
+          <legend className="text-lg font-bold">ALSFRS-R</legend>
+          <p className="mb-5 max-w-prose text-sm text-gris">
             Cada ítem: 4 = normal … 0 = pèrdua total de la funció. Com més ítems, millor la predicció:
             els que falten, el model els substitueix per la mitjana de la població.
           </p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
             {SUBSCALES.map((s) => (
-              <div key={s.key} className="border rounded p-3">
-                <div className="flex justify-between text-sm font-medium mb-2">
+              <div key={s.key}>
+                <div className="flex justify-between mb-2 border-b-2 border-carmi pb-1 font-bold">
                   <span>{s.label}</span>
-                  <span className="text-gray-600">{subscale(items, s.key) ?? "—"} / 12</span>
+                  <span>{subscale(items, s.key) ?? "—"} / 12</span>
                 </div>
                 {s.items.map((it) => (
-                  <label key={it.key} className="flex items-center justify-between gap-2 text-sm py-0.5">
+                  <label key={it.key} className="flex items-center justify-between gap-2 py-1">
                     <span>{it.label}</span>
                     <select value={items[it.key] ?? ""} onChange={(e) => setItem(it.key, e.target.value)}
-                            className="border rounded px-2 py-1 w-16">
+                            className="w-20 rounded border border-gris/60 bg-white px-2 py-1.5">
                       <option value="">—</option>
                       {[4, 3, 2, 1, 0].map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
@@ -102,13 +102,13 @@ export default function VisitForm() {
               </div>
             ))}
           </div>
-          <p className="text-sm mt-3">
+          <p className="mt-6 text-lg">
             ALSFRS-R total: <b>{tot ?? "—"}</b> / 48
             {missing > 0 && missing < 12 && (
-              <span className="text-amber-700"> · falten {missing} ítems</span>
+              <span className="text-ambre-fosc"> (falten {missing} ítems)</span>
             )}
           </p>
-          {errs.items && <span className="text-red-600 text-xs">{errs.items}</span>}
+          {errs.items && <span className="text-sm font-semibold text-alarma-fosc">{errs.items}</span>}
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -116,12 +116,12 @@ export default function VisitForm() {
           {field("weight", "Pes (kg)", "p. ex. 71")}
         </div>
         <label className="block">
-          <span className="text-sm text-gray-700">Notes</span>
+          <span className="etiqueta">Notes</span>
           <textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })}
-                    className="w-full border rounded px-3 py-2" rows={3} />
+                    className="camp" rows={3} />
         </label>
-        {msg && <p className="text-sm text-blue-700">{msg}</p>}
-        <button className="w-full bg-blue-600 text-white rounded py-2 hover:bg-blue-700">Registrar visita</button>
+        {msg && <p role="status" className="rounded bg-boira px-3 py-2 font-semibold">{msg}</p>}
+        <button className="btn-primary w-full sm:w-auto">Registrar visita</button>
       </form>
     </main>
   );
