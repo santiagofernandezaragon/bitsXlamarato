@@ -1,10 +1,10 @@
-/** Colors dels gràfics (mateixos valors que tailwind.config.js). Carmí = nutrició/PEG; blau = respiració/VNI. */
+/** Colors dels gràfics: variables de src/index.css. Carmí = nutrició/PEG; blau = respiració/VNI. */
+const c = (nom: string) => `rgb(var(--${nom}))`;
 export const COLOR = {
-  peg: "#88000B",
-  vni: "#2F6E9E",
-  mort: "#4B4C4F",
-  cap: "#DFE0E2",
-  baixa: "#9B9DA0",   // el que resta risc
-  graella: "#E6E7E8",
-  eix: "#626365",
+  peg: c("carmi"),
+  vni: c("vni"),
+  baixa: c("baixa"),   // el que resta risc
+  graella: c("graella"),
+  eix: c("gris"),
+  fons: c("boira"),
 };

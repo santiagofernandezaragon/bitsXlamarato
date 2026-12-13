@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid } from "recharts";
 import { apiClient, type ChartPoint } from "../api";
 import { useAuth } from "../auth";
+import GraficLinies from "../components/GraficLinies";
 import { COLOR } from "../theme";
 
 /** Fase 6, pantalles 5-6 (punt 8): inici senzill + historial de pes. El pacient NO veu prediccions. */
@@ -95,15 +95,8 @@ export default function PatientHome() {
         {weightSeries.length === 0 ? (
           <p className="text-gris">Encara no hi ha registres.</p>
         ) : (
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={weightSeries}>
-              <CartesianGrid stroke={COLOR.graella} vertical={false} />
-              <XAxis dataKey="date" fontSize={14} stroke={COLOR.eix} tickLine={false} />
-              <YAxis fontSize={14} stroke={COLOR.eix} tickLine={false} domain={["auto", "auto"]} />
-              <Tooltip />
-              <Line type="linear" isAnimationActive={false} dataKey="pes" name="Pes (kg)" stroke={COLOR.peg} strokeWidth={3} dot={{ r: 5, fill: COLOR.peg }} />
-            </LineChart>
-          </ResponsiveContainer>
+          <GraficLinies titol="El teu pes" domini={["auto", "auto"]} dades={weightSeries}
+                        series={[{ clau: "pes", nom: "Pes (kg)", color: COLOR.peg, forma: "cercle" }]} />
         )}
       </section>
     </main>

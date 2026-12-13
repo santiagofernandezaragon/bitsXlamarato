@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, Bar, BarChart, Cell, Legend } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   apiClient, type ChartPoint, type FeatureContribution, type Patient, type PredictionRow, type PredictResponse,
   type Summary,
 } from "../api";
 import FirstEventBar from "../components/FirstEventBar";
+import GraficLinies, { type Serie } from "../components/GraficLinies";
 import Modal from "../components/Modal";
 import PatientAccountForm from "../components/PatientAccountForm";
 import Semafor from "../components/Semafor";
+import TaulaDades from "../components/TaulaDades";
 import { ERROR_TEXT } from "../feedback";
 import { COLOR } from "../theme";
+import { useEscala } from "../visualitzacio";
 
 const BAND_TEXT: Record<string, string> = { low: "per sota de la mitjana", medium: "fins al doble de la mitjana", high: "el doble de la mitjana o més" };
 const WINDOW_STYLE: Record<string, { bg: string; text: string }> = {
@@ -20,8 +23,16 @@ const WINDOW_STYLE: Record<string, { bg: string; text: string }> = {
 };
 const ERROR_TYPES = Object.keys(ERROR_TEXT);
 const CONFIDENCE_TEXT: Record<string, string> = { high: "alta", medium: "mitjana", low: "baixa" };
-const GRID = <CartesianGrid stroke={COLOR.graella} vertical={false} />;
-const AXIS = { fontSize: 13, stroke: COLOR.eix, tickLine: false } as const;
+const SERIES_RISC: Serie[] = [
+  { clau: "peg", nom: "PEG", color: COLOR.peg, forma: "cercle" },
+  { clau: "vni", nom: "VNI", color: COLOR.vni, forma: "quadrat" },
+];
+const SERIES_EVOLUCIO: Serie[] = [
+  { clau: "bulbar", nom: "Bulbar (0–12)", color: COLOR.peg, forma: "cercle" },
+  { clau: "respiratory", nom: "Respiratòria (0–12)", color: COLOR.vni, forma: "quadrat" },
+  { clau: "weight_kg", nom: "Pes (kg)", color: COLOR.peg, forma: "cercle", discontinua: true, eixDret: true },
+  { clau: "fvc_pct", nom: "FVC (%)", color: COLOR.vni, forma: "quadrat", discontinua: true, eixDret: true },
+];
 const pct = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 /** Valor llegible de la variable (les binàries diuen el que són). */
@@ -49,19 +60,28 @@ function ContribTooltip({ active, payload, unit }: { active?: boolean; unit: str
   );
 }
 
-function ContribChart({ bars, colorPos, colorNeg, unit }: { bars: ContribBar[]; colorPos: string; colorNeg: string; unit: string }) {
+function ContribChart({ titol, bars, colorPos, colorNeg, unit }: { titol: string; bars: ContribBar[]; colorPos: string; colorNeg: string; unit: string }) {
+  const escala = useEscala();
+  const eix = { fontSize: 13 * escala, stroke: COLOR.eix, tickLine: false };
   return (
-    <ResponsiveContainer width="100%" height={Math.max(160, bars.length * 30)}>
+    <div>
+    <div role="img" aria-label={`Gràfic: ${titol}. Les dades són a la taula de sota.`}>
+    <ResponsiveContainer width="100%" height={Math.max(160, bars.length * 34 + 30) * escala}>
       <BarChart data={bars} layout="vertical" margin={{ left: 10 }}>
         <CartesianGrid stroke={COLOR.graella} horizontal={false} />
-        <XAxis type="number" {...AXIS} />
-        <YAxis type="category" dataKey="name" width={210} {...AXIS} />
-        <Tooltip cursor={{ fill: "#F5F5F6" }} content={<ContribTooltip unit={unit} />} />
+        <XAxis type="number" height={30 * escala} {...eix} />
+        <YAxis type="category" dataKey="name" width={Math.min(190 * escala, window.innerWidth * 0.42)} {...eix} />
+        <Tooltip cursor={{ fill: COLOR.fons }} content={<ContribTooltip unit={unit} />} />
+        <ReferenceLine x={0} stroke={COLOR.eix} strokeWidth={2} />
         <Bar dataKey="contribution" isAnimationActive={false}>
           {bars.map((b, i) => <Cell key={i} fill={b.contribution >= 0 ? colorPos : colorNeg} fillOpacity={b.imputed ? 0.35 : 1} />)}
         </Bar>
       </BarChart>
     </ResponsiveContainer>
+    </div>
+    <TaulaDades titol={titol} columnes={["Variable", "Valor", `Contribució${unit ? ` (${unit})` : ""}`]}
+                files={bars.map((b) => [b.name, b.value, `${b.contribution > 0 ? "+" : ""}${b.contribution}`])} />
+    </div>
   );
 }
 
@@ -252,7 +272,7 @@ export default function PatientDetail() {
               Donar accés al pacient
             </button>
           )}
-          <button onClick={() => setShowDates(!showDates)} className="btn">
+          <button onClick={() => setShowDates(!showDates)} aria-expanded={showDates} className="btn">
             Dades clíniques
           </button>
           <Link to={`/patients/${pid}/visit`} className="btn-primary">
@@ -339,7 +359,7 @@ export default function PatientDetail() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={recalc} className="btn">Recalcular ara</button>
-            <button onClick={() => setFbOpen(!fbOpen)} className="btn">
+            <button onClick={() => setFbOpen(!fbOpen)} aria-expanded={fbOpen} className="btn">
               La predicció és errònia
             </button>
           </div>
@@ -351,7 +371,7 @@ export default function PatientDetail() {
               Simular
             </button>
             {sim && (
-              <span className="w-full font-semibold">
+              <span role="status" className="w-full font-semibold">
                 Simulació ({sim.text}): {sim.pred.window ? `semàfor ${sim.pred.window.label}, ` : ""}
                 PEG {pct(sim.pred.prob_peg_6m.value)}
                 {sim.pred.competing && <>, VNI {pct(sim.pred.competing.p_niv_first)}</>}
@@ -361,20 +381,20 @@ export default function PatientDetail() {
           {fbOpen && (
             <form onSubmit={submitFeedback} className="space-y-3 rounded-lg bg-boira p-5">
               <div className="flex gap-2 flex-wrap">
-                <select value={fb.error_type} onChange={(e) => setFb({ ...fb, error_type: e.target.value })}
+                <select aria-label="Tipus d'error" value={fb.error_type} onChange={(e) => setFb({ ...fb, error_type: e.target.value })}
                         className="camp sm:!w-auto">
                   {ERROR_TYPES.map((t) => <option key={t} value={t}>{ERROR_TEXT[t]}</option>)}
                 </select>
-                <select value={fb.severity} onChange={(e) => setFb({ ...fb, severity: e.target.value })}
+                <select aria-label="Gravetat" value={fb.severity} onChange={(e) => setFb({ ...fb, severity: e.target.value })}
                         className="camp sm:!w-auto">
                   <option value="lleu">error lleu</option>
                   <option value="greu">error greu (revisar model)</option>
                 </select>
                 <input value={fb.corrected} onChange={(e) => setFb({ ...fb, corrected: e.target.value })}
-                       placeholder="Valor corregit (opcional)" className="camp sm:!w-auto sm:flex-1" />
+                       aria-label="Valor corregit (opcional)" placeholder="Valor corregit (opcional)" className="camp sm:!w-auto sm:flex-1" />
               </div>
               <textarea value={fb.reason} onChange={(e) => setFb({ ...fb, reason: e.target.value })}
-                        placeholder="Raó (opcional)" className="camp" rows={2} />
+                        aria-label="Raó (opcional)" placeholder="Raó (opcional)" className="camp" rows={2} />
               <button className="btn-primary">Enviar feedback</button>
             </form>
           )}
@@ -386,48 +406,28 @@ export default function PatientDetail() {
       <div className="grid gap-x-12 gap-y-10 border-t border-linia pt-10 lg:grid-cols-2">
         <section>
           <h2 className="mb-4">Corba de risc (primer esdeveniment en 6 mesos)</h2>
-          <ResponsiveContainer width="100%" height={260}>
-            <LineChart data={preds.filter((p) => p.prob_peg_6m).map((p) => ({
-              date: p.landmark_date, peg: Number((p.prob_peg_6m!.value * 100).toFixed(1)),
-              vni: p.competing ? Number((p.competing.p_niv_first * 100).toFixed(1)) : undefined,
-            }))}>
-              {GRID}
-              <XAxis dataKey="date" {...AXIS} />
-              <YAxis unit="%" domain={[0, 100]} {...AXIS} />
-              <Tooltip />
-              <Legend iconType="plainline" iconSize={26} />
-              <Line type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="peg" name="PEG" stroke={COLOR.peg} dot />
-              <Line type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="vni" name="VNI" stroke={COLOR.vni} dot />
-            </LineChart>
-          </ResponsiveContainer>
+          <GraficLinies titol="Corba de risc" unitat="%" domini={[0, 100]} series={SERIES_RISC}
+                        dades={preds.filter((p) => p.prob_peg_6m).map((p) => ({
+                          date: p.landmark_date, peg: Number((p.prob_peg_6m!.value * 100).toFixed(1)),
+                          vni: p.competing ? Number((p.competing.p_niv_first * 100).toFixed(1)) : undefined,
+                        }))} />
         </section>
 
         <section>
-          <h2 className="mb-4">Evolució: deglució i pes (carmí), respiració (blau)</h2>
-          <ResponsiveContainer width="100%" height={260}>
-            <LineChart data={series}>
-              {GRID}
-              <XAxis dataKey="date" {...AXIS} />
-              <YAxis yAxisId="l" domain={[0, 12]} {...AXIS} />
-              <YAxis yAxisId="r" orientation="right" {...AXIS} />
-              <Tooltip />
-              <Legend iconType="plainline" iconSize={26} />
-              <Line yAxisId="l" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="bulbar" stroke={COLOR.peg} name="Bulbar (0–12)" dot connectNulls />
-              <Line yAxisId="l" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="respiratory" stroke={COLOR.vni} name="Respiratòria (0–12)" dot connectNulls />
-              <Line yAxisId="r" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="fvc_pct" stroke={COLOR.vni} strokeDasharray="6 4" name="FVC%" dot={{ strokeDasharray: "0" }} connectNulls />
-              <Line yAxisId="r" type="linear" isAnimationActive={false} strokeWidth={2.5} dataKey="weight_kg" stroke={COLOR.peg} strokeDasharray="6 4" name="Pes kg" dot={{ strokeDasharray: "0" }} connectNulls />
-            </LineChart>
-          </ResponsiveContainer>
+          <h2>Evolució del pacient</h2>
+          <p className="mb-4 text-sm text-gris">Línia contínua: escala de l'esquerra. Línia discontínua: escala de la dreta.</p>
+          <GraficLinies titol="Evolució del pacient" domini={[0, 12]} dominiDret={[0, 120]} series={SERIES_EVOLUCIO}
+                        dades={series.map((p) => ({ ...p }))} />
         </section>
 
         <section>
           <h2>Què mou el risc de PEG</h2>
           <p className="text-sm text-gris mb-2">
             {realModel
-              ? "Punts de probabilitat que guanya (carmí) o perd (gris) la PEG com a primer esdeveniment pel valor d'aquest pacient, comparat amb tenir el valor típic de la població."
-              : "Contribució de cada variable al risc (carmí puja, gris baixa)."}
+              ? "Punts de probabilitat que guanya (cap a la dreta, carmí) o perd (cap a l'esquerra, gris) la PEG com a primer esdeveniment pel valor d'aquest pacient, comparat amb tenir el valor típic de la població."
+              : "Contribució de cada variable al risc (cap a la dreta puja, cap a l'esquerra baixa)."}
           </p>
-          <ContribChart bars={toBars(pred?.feature_contributions, realModel ? 100 : 1)}
+          <ContribChart titol="Què mou el risc de PEG" bars={toBars(pred?.feature_contributions, realModel ? 100 : 1)}
                         colorPos={COLOR.peg} colorNeg={COLOR.baixa} unit={realModel ? "punts" : ""} />
         </section>
 
@@ -435,9 +435,9 @@ export default function PatientDetail() {
           <section>
             <h2>Què decideix si arriba abans la VNI o la PEG</h2>
             <p className="text-sm text-gris mb-2">
-              Blau: empeny cap a VNI primer. Carmí: cap a PEG primer. (Pes en escala logit, respecte d'un pacient mitjà.)
+              Cap a la dreta (blau): empeny cap a VNI primer. Cap a l'esquerra (carmí): cap a PEG primer. (Pes en escala logit, respecte d'un pacient mitjà.)
             </p>
-            <ContribChart bars={toBars(pred?.window_contributions, 1)} colorPos={COLOR.vni} colorNeg={COLOR.peg} unit="logit" />
+            <ContribChart titol="Què decideix si arriba abans la VNI o la PEG" bars={toBars(pred?.window_contributions, 1)} colorPos={COLOR.vni} colorNeg={COLOR.peg} unit="logit" />
           </section>
         )}
       </div>

@@ -13,7 +13,7 @@ function validate(f: { fvc: string; weight: string; date: string }) {
   return errs;
 }
 
-const WINDOW_TEXT: Record<string, string> = { oberta: "verd", "tancant-se": "ambre", "risc elevat": "vermell" };
+const WINDOW_TEXT: Record<string, string> = { oberta: "verd (finestra oberta)", "tancant-se": "ambre (la finestra es tanca)", "risc elevat": "vermell (risc elevat)" };
 
 export default function VisitForm() {
   const { id } = useParams();
@@ -63,7 +63,7 @@ export default function VisitForm() {
   const field = (k: "date" | "fvc" | "weight", label: string, ph: string, type = "number") => (
     <label className="block">
       <span className="etiqueta">{label}</span>
-      <input type={type} value={f[k]} placeholder={ph}
+      <input type={type} aria-invalid={!!errs[k]} value={f[k]} placeholder={ph}
              onChange={(e) => setF({ ...f, [k]: e.target.value })}
              className="camp" />
       {errs[k] && <span className="text-sm font-semibold text-alarma-fosc">{errs[k]}</span>}
@@ -108,7 +108,7 @@ export default function VisitForm() {
               <span className="text-ambre-fosc"> (falten {missing} ítems)</span>
             )}
           </p>
-          {errs.items && <span className="text-sm font-semibold text-alarma-fosc">{errs.items}</span>}
+          {errs.items && <span role="alert" className="text-sm font-semibold text-alarma-fosc">{errs.items}</span>}
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">
